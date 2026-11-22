@@ -34,6 +34,9 @@ Notable changes to Aven. The format follows
 - The welcome screen at first launch says that Microsoft Defender SmartScreen
   sends the addresses of the sites you open to Microsoft, with a switch to
   turn it off. Chosen there, it applies from the first page.
+- Each published installer comes with GitHub's attestation that this
+  repository's release workflow built it: `gh attestation verify
+  Aven-Windows-x64-setup.exe --repo OnelightCyber/Aven`.
 - The release workflow can give the browser and its installer a Windows code
   signature through SignPath, each after an approver accepts it. Until
   SignPath is set up for the repository, releases are built as before.
