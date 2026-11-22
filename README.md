@@ -155,8 +155,9 @@ Found a security problem? Please report it privately: see [SECURITY.md](docs/SEC
 
 ### Code signing policy
 
-How the Windows installer is signed, who approves each signature, and what is
-signed: [docs/code-signing.md](docs/code-signing.md).
+Why Windows warns the first time the installer opens, how to check a download
+was built from this repository, and how Windows signing will work:
+[docs/code-signing.md](docs/code-signing.md).
 
 ## Platforms
 
