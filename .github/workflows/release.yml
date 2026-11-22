@@ -21,6 +21,10 @@ permissions:
   contents: write
   # SignPath reads the run and downloads its artifacts with this token.
   actions: read
+  # GitHub's attestation that the installer comes from this workflow: a
+  # short-lived identity for the run, and the right to record the proof.
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -163,6 +167,14 @@ jobs:
           pnpm --dir desktop exec tauri signer sign "$(cygpath -w "$PWD/release/Aven-Windows-x64-setup.exe")"
           node scripts/release/latest_json.mjs "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" release/Aven-Windows-x64-setup.exe.sig > release/latest.json
           (cd release && sha256sum Aven-Windows-x64-setup.exe > SHA256SUMS)
+      # Anyone can check that the installer they downloaded is the one this
+      # workflow built from this repository, at this tag:
+      #   gh attestation verify Aven-Windows-x64-setup.exe --repo OnelightCyber/Aven
+      # Made last, on the installer exactly as it is published.
+      - name: Attest where the installer comes from
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release/Aven-Windows-x64-setup.exe
       - name: Publish the release
         shell: bash
         env:
@@ -171,5 +183,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" release/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Aven ${GITHUB_REF_NAME#v}" \
-            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/code-signing.md) · [Privacy](https://github.com/$GITHUB_REPOSITORY/blob/main/PRIVACY.md)" \
+            --notes "Check that this installer was built here: \`gh attestation verify Aven-Windows-x64-setup.exe --repo $GITHUB_REPOSITORY\` · [Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/code-signing.md) · [Privacy](https://github.com/$GITHUB_REPOSITORY/blob/main/PRIVACY.md)" \
             --generate-notes
