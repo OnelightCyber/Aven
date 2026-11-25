@@ -1096,6 +1096,10 @@ pub trait Engine {
     /// 0 lifts the limit. Takes effect on the views already open and on
     /// those made later.
     fn set_network_limit(&self, _kilobits_per_second: u32) {}
+    /// Whether trackers are taken out of the addresses pages are about to
+    /// load: a link clicked, a redirection on the way. Takes effect on the
+    /// views already open and on those made later.
+    fn set_clean_links(&self, _on: bool) {}
     /// Whether the consent banners the engine recognizes are refused for
     /// the person. Takes effect on the views already open and on those
     /// made later.
@@ -1108,6 +1112,12 @@ pub trait Engine {
     /// How loud one tab plays, from 0 to 100. Kept for the tab: a view
     /// made again for it plays at the same level.
     fn set_tab_volume(&self, _id: ItemId, _percent: u8) {}
+    /// Reads `id`'s page aloud, pauses, resumes or stops it, or only says
+    /// where it is. `done` gets the page's answer; an engine without speech
+    /// answers that it cannot.
+    fn read_aloud(&self, _id: ItemId, _action: crate::read_aloud::Action, done: ReadAloudDone) {
+        done(crate::read_aloud::State::Unavailable);
+    }
     /// Prebuild a hidden webview for `partition` so the next open adopts it
     /// instead of paying the renderer spawn. Safe moment: after a page load.
     fn warm_spare(&self, _partition: Partition) {}
@@ -2368,3 +2378,6 @@ mod history_entries_tests {
         );
     }
 }
+
+/// Where a reading aloud is, once the page answered.
+pub type ReadAloudDone = Box<dyn FnOnce(crate::read_aloud::State) + Send>;

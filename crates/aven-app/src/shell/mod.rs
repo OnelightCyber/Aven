@@ -35,6 +35,7 @@ mod private;
 mod profile_deletion;
 mod profile_roster;
 mod projections;
+mod read_aloud;
 mod recent_tabs;
 mod scope;
 mod search;
@@ -266,6 +267,9 @@ pub struct Shell {
     force_dark: bool,
     /// Consent banners are refused for the person unless they said not to.
     consent_refusal: bool,
+    /// Trackers come out of the addresses Aven opens, unless the person
+    /// said not to.
+    clean_links: bool,
     /// Sites left as their authors drew them while pages are darkened.
     force_dark_except: aven_core::site_list::SiteList,
     /// Sites whose consent banners are left for the person to answer.
@@ -273,6 +277,8 @@ pub struct Shell {
     network_limit: network::NetworkLimit,
     /// A game holds the foreground, as native game mode last said.
     game_in_front: bool,
+    /// The network limit the profile of the game in front sets, if any.
+    game_network_megabits: Option<u32>,
     /// The limit the engine was last told, so it is told once per change.
     network_limit_sent: Option<u32>,
     presentation: PresentationState,
@@ -557,6 +563,10 @@ impl Shell {
             force_dark: store.app_setting("ui.force-dark").as_deref() == Some("true"),
             consent_refusal: store.app_setting("privacy.cookie-banners").as_deref()
                 != Some("false"),
+            clean_links: store
+                .app_setting(aven_core::clean_links::SETTING)
+                .as_deref()
+                != Some("false"),
             force_dark_except: aven_core::site_list::SiteList::parse(
                 store
                     .app_setting("ui.force-dark-except")
@@ -571,6 +581,7 @@ impl Shell {
             ),
             network_limit: network::NetworkLimit::load(&*store),
             game_in_front: false,
+            game_network_megabits: None,
             network_limit_sent: None,
             presentation: PresentationState::default(),
             zoom: ZoomState::load(&*store),
@@ -1486,6 +1497,7 @@ impl Shell {
             Command::TaskSnapshot { reply } => {
                 let _ = reply.send(self.task_rows());
             }
+            Command::ReadAloud { action, reply } => self.read_aloud(action, reply),
             Command::SleepTab { id } => self.sleep_tab_now(id),
             Command::OpenBackgroundTab {
                 profile,
@@ -1617,6 +1629,16 @@ impl Shell {
             Command::SetGameInFront(game_in_front) => {
                 self.game_in_front = game_in_front;
                 self.publish_network_limit();
+            }
+            Command::SetGameNetworkLimit(megabits) => {
+                self.game_network_megabits = megabits;
+                self.publish_network_limit();
+            }
+            Command::SetOnBattery(on_battery) => {
+                if self.residency.on_battery != on_battery {
+                    self.residency.on_battery = on_battery;
+                    self.maintain_views();
+                }
             }
             Command::FocusWake => self.focus_wake(),
             Command::AudioWake => self.audio_wake(),

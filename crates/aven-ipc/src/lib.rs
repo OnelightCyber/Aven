@@ -715,6 +715,32 @@ pub struct TaskTabView {
     pub can_sleep: bool,
 }
 
+/// What the person asks of a reading aloud.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadAloudActionV1 {
+    Start,
+    Pause,
+    Resume,
+    Stop,
+    State,
+}
+
+/// Where a reading aloud is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadAloudStateV1 {
+    Speaking,
+    Paused,
+    Idle,
+    /// The page has no text to read.
+    NoText,
+    /// The PC has no voice of its own installed.
+    NoVoice,
+    /// No page in front, or it could not be asked.
+    Unavailable,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskTabState {

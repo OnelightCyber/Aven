@@ -1237,3 +1237,44 @@ fn an_https_try_whose_http_load_cannot_be_sent_shows_its_failure() {
         .unwrap();
     assert!(tab.failure.is_some());
 }
+
+#[test]
+fn an_address_aven_opens_loses_its_trackers_unless_the_person_keeps_them() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let id = active_id(&screen);
+    let loads = |engine: &FakeEngine| -> Vec<String> {
+        engine
+            .calls()
+            .into_iter()
+            .filter_map(|call| {
+                call.strip_prefix(&format!("navigate {id} "))
+                    .or_else(|| call.strip_prefix(&format!("create {id} ")))
+                    .and_then(|rest| rest.split(' ').next())
+                    .map(str::to_owned)
+            })
+            .collect()
+    };
+    shell.handle(Command::Navigate {
+        id,
+        input: "https://shop.example/item?id=42&utm_source=mail&fbclid=abc".into(),
+    });
+    assert_eq!(
+        loads(&engine).last().map(String::as_str),
+        Some("https://shop.example/item?id=42")
+    );
+
+    shell.handle(Command::SetAppSetting {
+        key: "privacy.clean-links".into(),
+        value: "false".into(),
+    });
+    shell.handle(Command::Navigate {
+        id,
+        input: "https://shop.example/item?id=43&utm_source=mail".into(),
+    });
+    assert_eq!(
+        loads(&engine).last().map(String::as_str),
+        Some("https://shop.example/item?id=43&utm_source=mail"),
+        "kept as typed once the person turned cleaning off"
+    );
+}

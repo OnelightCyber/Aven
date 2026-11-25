@@ -1997,6 +1997,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             launcher_open_accessibility,
             setting_get,
             settings_snapshot,
+            link_for_copy,
+            read_aloud,
             search_shortcut_defaults,
             setting_set,
             windows_privacy::windows_diagnostics_settings,
@@ -4175,7 +4177,13 @@ fn execute_command_or(
     // authoritative URL of the page it shows.
     if matches!(
         id,
-        "note.new" | "page.copyLink" | "find.show" | "find.next" | "find.previous" | "work.dictate"
+        "note.new"
+            | "page.copyLink"
+            | "page.readAloud"
+            | "find.show"
+            | "find.next"
+            | "find.previous"
+            | "work.dictate"
     ) {
         return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
             accepted_ui_operation()
@@ -5354,6 +5362,63 @@ async fn setting_get(caller: WebviewWindow, key: String) -> Option<String> {
     .await
     .ok()
     .flatten()
+}
+
+/// Reads the page in front aloud with a voice installed on the PC, or
+/// pauses, resumes, stops it, or only says where it is. The page answers;
+/// a page that does not, in time, could not be asked.
+#[tauri::command]
+#[specta::specta]
+async fn read_aloud(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    action: aven_ipc::ReadAloudActionV1,
+) -> Result<aven_ipc::ReadAloudStateV1, ()> {
+    use aven_core::read_aloud::{Action, State as Reading};
+    use aven_ipc::{ReadAloudActionV1 as Asked, ReadAloudStateV1 as Answer};
+    if !authorize(&caller, CallerPolicy::Main, "read_aloud")
+        || shutdown_started(caller.app_handle())
+    {
+        return Ok(Answer::Unavailable);
+    }
+    let action = match action {
+        // The shell reads the speed the person chose.
+        Asked::Start => Action::Start { rate_percent: 100 },
+        Asked::Pause => Action::Pause,
+        Asked::Resume => Action::Resume,
+        Asked::Stop => Action::Stop,
+        Asked::State => Action::State,
+    };
+    let receiver = shell.read_aloud(action);
+    let reading = tokio::task::spawn_blocking(move || {
+        receiver.recv_timeout(std::time::Duration::from_secs(4))
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .unwrap_or(Reading::Unavailable);
+    Ok(match reading {
+        Reading::Speaking => Answer::Speaking,
+        Reading::Paused => Answer::Paused,
+        Reading::Idle => Answer::Idle,
+        Reading::NoText => Answer::NoText,
+        Reading::NoVoice => Answer::NoVoice,
+        Reading::Unavailable => Answer::Unavailable,
+    })
+}
+
+/// An address as it goes to the clipboard: without its trackers. The
+/// interface asks only while the person keeps links clean; an address too
+/// long or unreadable comes back as it was.
+#[tauri::command]
+#[specta::specta]
+fn link_for_copy(caller: WebviewWindow, url: String) -> Option<String> {
+    if !authorize(&caller, CallerPolicy::Main, "link_for_copy")
+        || url.len() > aven_core::clean_links::MAX_URL_BYTES
+    {
+        return None;
+    }
+    Some(aven_core::clean_links::clean_str(&url).unwrap_or(url))
 }
 
 /// Every stored setting in one answer, for the interface's start: it would
@@ -6602,6 +6667,7 @@ fn build_chrome_menu(
     let first = PredefinedMenuItem::separator(handle)?;
     let bookmark = item("bookmark.add", page)?;
     let copy_link = item("page.copyLink", page)?;
+    let read_aloud = item("page.readAloud", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -6615,6 +6681,7 @@ fn build_chrome_menu(
         &first,
         &bookmark,
         &copy_link,
+        &read_aloud,
         &second,
         &split,
         &compact,

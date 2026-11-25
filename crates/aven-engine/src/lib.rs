@@ -13,6 +13,7 @@ pub use agent_context_port::{work_browser_monotonic_deadline, work_browser_monot
 mod caption_keys;
 #[cfg(any(target_os = "windows", test))]
 mod card_geometry;
+mod clean_links;
 mod consent;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod data_kinds;
@@ -33,6 +34,7 @@ mod motion_curve;
 mod navigation_epoch;
 mod network;
 mod network_limit;
+mod read_aloud;
 #[cfg(any(target_os = "windows", test))]
 mod reputation;
 mod tab_volume;
@@ -3876,6 +3878,11 @@ impl Engine for WebviewEngine {
         });
     }
 
+    fn set_clean_links(&self, on: bool) {
+        // Each view reads it as a load starts: nothing to send to the host.
+        clean_links::set(on);
+    }
+
     fn set_consent_refusal(&self, on: bool) {
         if !consent::set(on) {
             return;
@@ -3903,6 +3910,27 @@ impl Engine for WebviewEngine {
         let _ = self.run(move || {
             let _ = host::try_with(move |host| host.reapply_consent_refusal());
         });
+    }
+
+    fn read_aloud(
+        &self,
+        id: ItemId,
+        action: aven_core::read_aloud::Action,
+        done: aven_core::ports::engine::ReadAloudDone,
+    ) {
+        #[cfg(target_os = "windows")]
+        {
+            // A host that cannot take it drops `done`: the caller's wait
+            // ends with no answer, which it reads as unavailable.
+            let _ = self.run(move || {
+                host::best_effort_with(move |host| host.read_aloud(id, action, done));
+            });
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (id, action);
+            done(aven_core::read_aloud::State::Unavailable);
+        }
     }
 
     fn set_tab_volume(&self, id: ItemId, percent: u8) {

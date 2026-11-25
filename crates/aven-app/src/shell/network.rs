@@ -65,8 +65,12 @@ impl NetworkLimit {
         true
     }
 
-    /// The limit in force, in kilobits per second; 0 for none.
-    pub(super) fn kilobits(&self, game_in_front: bool) -> u32 {
+    /// The limit in force, in kilobits per second; 0 for none. The game in
+    /// front's profile, when it sets one, replaces the limit while it plays.
+    pub(super) fn kilobits(&self, game_in_front: bool, game_megabits: Option<u32>) -> u32 {
+        if let Some(megabits) = game_megabits.filter(|_| game_in_front) {
+            return megabits.saturating_mul(1000);
+        }
         if self.always || game_in_front {
             self.megabits.saturating_mul(1000)
         } else {
@@ -78,7 +82,9 @@ impl NetworkLimit {
 impl super::Shell {
     /// Tells the engine the network limit in force, when it changed.
     pub(super) fn publish_network_limit(&mut self) {
-        let wanted = self.network_limit.kilobits(self.game_in_front);
+        let wanted = self
+            .network_limit
+            .kilobits(self.game_in_front, self.game_network_megabits);
         if self.network_limit_sent != Some(wanted) {
             self.network_limit_sent = Some(wanted);
             self.engine.set_network_limit(wanted);

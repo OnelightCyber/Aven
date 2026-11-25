@@ -629,6 +629,18 @@ export const commands = {
 	 *  left out, as `setting_get` answers nothing for it.
 	 */
 	settingsSnapshot: () => __TAURI_INVOKE<{ [key in string]: string }>("settings_snapshot"),
+	/**
+	 *  An address as it goes to the clipboard: without its trackers. The
+	 *  interface asks only while the person keeps links clean; an address too
+	 *  long or unreadable comes back as it was.
+	 */
+	linkForCopy: (url: string) => __TAURI_INVOKE<string | null>("link_for_copy", { url }),
+	/**
+	 *  Reads the page in front aloud with a voice installed on the PC, or
+	 *  pauses, resumes, stops it, or only says where it is. The page answers;
+	 *  a page that does not, in time, could not be asked.
+	 */
+	readAloud: (action: ReadAloudActionV1) => typedError<ReadAloudStateV1, null>(__TAURI_INVOKE("read_aloud", { action })),
 	searchShortcutDefaults: () => __TAURI_INVOKE<SearchShortcut_Serialize[]>("search_shortcut_defaults"),
 	settingSet: (key: string, value: string) => __TAURI_INVOKE<OperationAdmission>("setting_set", { key, value }),
 	windowsDiagnosticsSettings: () => __TAURI_INVOKE<boolean>("windows_diagnostics_settings"),
@@ -2872,6 +2884,18 @@ export type ProfilesView = {
 	private_tabs?: number | null,
 	profiles: ProfileEntryView[],
 };
+
+/**  What the person asks of a reading aloud. */
+export type ReadAloudActionV1 = "start" | "pause" | "resume" | "stop" | "state";
+
+/**  Where a reading aloud is. */
+export type ReadAloudStateV1 = "speaking" | "paused" | "idle" |
+/**  The page has no text to read. */
+"no_text" |
+/**  The PC has no voice of its own installed. */
+"no_voice" |
+/**  No page in front, or it could not be asked. */
+"unavailable";
 
 /**  Why a recorded shortcut was not taken. */
 export type Rejection = "invalid" |

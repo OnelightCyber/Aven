@@ -171,6 +171,7 @@ impl Shell {
                         continue;
                     }
                     self.clear_capacity_status(id);
+                    let url = self.cleaned_link(url);
                     let url = self.https_first(id, &url).unwrap_or(url);
                     if !self
                         .engine
@@ -212,6 +213,7 @@ impl Shell {
                         // that this batch deliberately did not create.
                         continue;
                     }
+                    let url = self.cleaned_link(url);
                     let url = self.https_first(id, &url).unwrap_or(url);
                     if !self.engine.navigate(id, &url, request) {
                         self.items.navigation_failed(id, request);

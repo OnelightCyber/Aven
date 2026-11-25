@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyLink } from "$domain/links";
   import { untrack } from "svelte";
   import {
     ArrowLeft01Icon,
@@ -260,11 +261,9 @@
         if (item.url) void commands.browserOpenUrl(item.url, true);
         break;
       case "copyLink":
-        if (item.url)
-          void navigator.clipboard.writeText(item.url).then(
-            () => notices.show(m.notice_link_copied()),
-            () => {},
-          );
+        void copyLink(item.url).then((copied) => {
+          if (copied) notices.show(m.notice_link_copied());
+        });
         break;
       case "rename":
         startRename(item);

@@ -308,7 +308,7 @@ fn the_network_limit_holds_while_a_game_is_in_front_or_always_when_asked() {
     // A value that is not a number means no limit, never a wrong one.
     let mut limit = super::super::network::NetworkLimit::default();
     limit.apply("performance.network-cap", "fast");
-    assert_eq!(limit.kilobits(true), 0);
+    assert_eq!(limit.kilobits(true, None), 0);
 }
 
 #[test]
@@ -1011,4 +1011,48 @@ fn forged_degraded_profile_report_cannot_bootstrap_an_unrelated_session() {
     assert!(!shell.bootstrapped);
     assert!(shell.degraded_storage_profiles.is_empty());
     assert!(engine.calls().is_empty());
+}
+
+#[test]
+fn a_games_profile_sets_the_network_limit_while_it_plays() {
+    let (mut shell, engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    shell.handle(Command::SetAppSetting {
+        key: "performance.network-cap".into(),
+        value: "10".into(),
+    });
+    let limit = |engine: &FakeEngine| {
+        engine
+            .page_preferences("network-limit")
+            .last()
+            .cloned()
+            .unwrap_or_default()
+    };
+    shell.handle(Command::SetGameInFront(true));
+    assert_eq!(
+        limit(&engine),
+        "network-limit 10000",
+        "the limit set for every game"
+    );
+    shell.handle(Command::SetGameNetworkLimit(Some(2)));
+    assert_eq!(limit(&engine), "network-limit 2000", "this game's own");
+    shell.handle(Command::SetGameNetworkLimit(Some(0)));
+    assert_eq!(
+        limit(&engine),
+        "network-limit 0",
+        "no limit at all for this one"
+    );
+    shell.handle(Command::SetGameInFront(false));
+    shell.handle(Command::SetGameNetworkLimit(None));
+    assert_eq!(
+        limit(&engine),
+        "network-limit 0",
+        "nothing once the game is gone"
+    );
+    shell.handle(Command::SetGameNetworkLimit(Some(2)));
+    assert_eq!(
+        limit(&engine),
+        "network-limit 0",
+        "a profile limits nothing without its game"
+    );
 }

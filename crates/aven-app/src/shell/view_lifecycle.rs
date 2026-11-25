@@ -20,6 +20,8 @@ pub(super) const DISCARD_IDLE_GRACE: std::time::Duration = std::time::Duration::
 // Suspension keeps page state and resumes in an instant, so a hidden page
 // stops running soon after the person leaves it.
 const DORMANT_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
+/// On battery, with the saver on, a hidden page pauses sooner.
+pub(super) const BATTERY_DORMANT_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
 // A system memory warning can last for hours on small machines; a short
 // grace keeps tabs the user is actively switching between from reloading.
 const WARNING_IDLE_GRACE: std::time::Duration = std::time::Duration::from_secs(2 * 60);
@@ -81,6 +83,8 @@ pub(super) struct ResidencyState {
     last_protected: std::collections::HashSet<ItemId>,
     last_shown: std::collections::HashSet<ItemId>,
     pub(super) dormant_min: std::time::Duration,
+    /// The PC runs on its battery and the person lets Aven save it.
+    pub(super) on_battery: bool,
     pub(super) dormant_sent: Vec<ItemId>,
     /// The number of the last desired set sent, and the one each page in it
     /// was first asked under: a refusal answering an older ask is stale.
@@ -130,6 +134,7 @@ impl Default for ResidencyState {
             last_protected: std::collections::HashSet::new(),
             last_shown: std::collections::HashSet::new(),
             dormant_min: DORMANT_GRACE,
+            on_battery: false,
             dormant_sent: Vec::new(),
             dormant_request: 0,
             dormant_asked: std::collections::HashMap::new(),
@@ -196,6 +201,15 @@ impl ResidencyState {
                 self.exceptions = value.lines().map(str::to_owned).collect()
             }
             _ => {}
+        }
+    }
+
+    /// How long a hidden page stays running before it pauses.
+    pub(super) fn dormant_after(&self) -> std::time::Duration {
+        if self.on_battery {
+            self.dormant_min.min(BATTERY_DORMANT_GRACE)
+        } else {
+            self.dormant_min
         }
     }
 
@@ -692,7 +706,7 @@ impl Shell {
             .filter(|id| {
                 self.may_sleep(*id, &shown)
                     && !self.residency.suspend_refused.contains(id)
-                    && self.idle_for(*id, self.residency.dormant_min)
+                    && self.idle_for(*id, self.residency.dormant_after())
             })
             .collect();
         dormant.sort();
@@ -717,7 +731,7 @@ impl Shell {
                 })
                 .filter_map(|id| {
                     self.last_view_activity(id)
-                        .map(|at| *at + self.residency.dormant_min)
+                        .map(|at| *at + self.residency.dormant_after())
                 })
                 .filter(|due| *due > now)
                 .min();

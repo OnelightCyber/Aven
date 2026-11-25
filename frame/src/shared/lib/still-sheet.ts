@@ -1,6 +1,7 @@
 /**
  * The rules that hold every animation still: for the person's own "reduce
- * motion" choice, and while a game fills the screen. They match every
+ * motion" choice, while a game fills the screen, and on battery when the
+ * person lets Aven save it. They match every
  * element, so they are in the document only while one of those reasons
  * holds; left in it for nothing, they cost each style recalculation a pass
  * over every element. Durations collapse to a frame instead of zero so
@@ -17,7 +18,7 @@ const RULES = `*, *::before, *::after {
   animation-iteration-count: 1 !important;
 }`;
 
-export type StillReason = "motion" | "game";
+export type StillReason = "motion" | "game" | "battery";
 
 const holding = new Set<StillReason>();
 let sheet: CSSStyleSheet | null = null;

@@ -30,6 +30,35 @@ const CPU_STREAK: u32 = 2;
 pub(crate) const GAME_MODE: &str = "performance.game-mode";
 pub(crate) const MEMORY_CAP: &str = "performance.memory-cap";
 pub(crate) const CPU_CAP: &str = "performance.cpu-cap";
+pub(crate) const BATTERY_SAVER: &str = "performance.battery-saver";
+
+/// Whether Windows says the PC runs on its battery: the mains are off and
+/// there is a battery. Unknown counts as plugged in.
+fn runs_on_battery(ac_line_status: u8, battery_flag: u8) -> bool {
+    // ACLineStatus 0 is offline; BatteryFlag 128 is "no system battery",
+    // 255 "unknown".
+    ac_line_status == 0 && battery_flag != 128 && battery_flag != 255
+}
+
+/// Whether Aven's processes go to efficiency mode: for a game whose profile
+/// lets Aven slow down, under the processor cap, or on battery while the
+/// person is in another app.
+fn throttle_wanted(gaming: bool, cpu_throttled: bool, battery: bool, aven_in_front: bool) -> bool {
+    gaming || cpu_throttled || (battery && !aven_in_front)
+}
+
+/// The games seen once `exe` was seen, when that changes the list stored.
+fn seen_update(stored: Option<&str>, exe: &str) -> Option<String> {
+    let seen = stored
+        .and_then(aven_core::game_profiles::parse_seen)
+        .unwrap_or_default();
+    if seen.first().map(String::as_str) == Some(exe) {
+        return None;
+    }
+    Some(aven_core::game_profiles::seen_value(
+        &aven_core::game_profiles::seen_with(&seen, exe),
+    ))
+}
 
 /// The system's memory state and what Aven asks for itself, as levels:
 /// 0 normal, 1 warning, 2 critical. The shell gets the stronger of the two.
@@ -74,9 +103,11 @@ fn publish(shell: &Handle) {
 }
 
 /// What the person chose in Settings › Performance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Choices {
     game_mode: bool,
+    battery_saver: bool,
+    profiles: Vec<aven_core::game_profiles::GameProfile>,
     memory_cap_mb: u64,
     cpu_cap_percent: u32,
 }
@@ -89,6 +120,10 @@ fn choices() -> Choices {
     };
     Choices {
         game_mode: read(GAME_MODE).is_none_or(|value| value != "false"),
+        battery_saver: read(BATTERY_SAVER).is_none_or(|value| value != "false"),
+        profiles: read(aven_core::game_profiles::PROFILES_SETTING)
+            .and_then(|value| aven_core::game_profiles::parse_profiles(&value))
+            .unwrap_or_default(),
         memory_cap_mb: read(MEMORY_CAP)
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
@@ -157,8 +192,11 @@ fn watch(app: tauri::AppHandle, shell: Handle) {
     let mut cpu_throttled = false;
     let mut throttled = HashSet::<u32>::new();
     let mut throttling = false;
-    let mut shown: Option<(u64, bool, bool)> = None;
+    let mut shown: Option<(u64, bool, bool, bool)> = None;
     let mut told_gaming = false;
+    let mut told_battery = false;
+    let mut told_network: Option<u32> = None;
+    let mut noted_game: Option<String> = None;
     loop {
         std::thread::sleep(POLL);
         let (tree, capturing) = native::process_tree(own);
@@ -193,15 +231,60 @@ fn watch(app: tauri::AppHandle, shell: Handle) {
             cpu_throttled = false;
         }
 
-        let gaming = wanted.game_mode && native::game_in_front(&tree);
+        // The game in front, by its program, and what its profile asks.
+        let in_front = wanted.game_mode && native::game_in_front(&tree);
+        let game = in_front.then(native::foreground_exe).flatten();
+        let effects = aven_core::game_profiles::effects(
+            game.as_deref()
+                .and_then(|exe| aven_core::game_profiles::find(&wanted.profiles, exe)),
+        );
+        let gaming = in_front && effects.active;
+        // A new game goes to the list the person gives profiles from.
+        if let Some(exe) = game
+            .as_deref()
+            .filter(|exe| noted_game.as_deref() != Some(*exe))
+        {
+            let stored = super::APP_STORE
+                .get()
+                .and_then(|store| store.app_setting(aven_core::game_profiles::SEEN_SETTING));
+            if let Some(value) = seen_update(stored.as_deref(), exe) {
+                let _ = shell.dispatch(Command::SetAppSetting {
+                    key: aven_core::game_profiles::SEEN_SETTING.to_owned(),
+                    value,
+                });
+            }
+            noted_game = Some(exe.to_owned());
+        }
+        let network = effects.network_megabits.filter(|_| gaming);
+        if network != told_network && shell.dispatch(Command::SetGameNetworkLimit(network)) {
+            told_network = network;
+        }
         cap = cap_level(used_mb, wanted.memory_cap_mb, cap);
-        set_own_pressure(&shell, if gaming { 2 } else { cap });
+        set_own_pressure(
+            &shell,
+            if gaming && effects.sleep_pages {
+                2
+            } else {
+                cap
+            },
+        );
         // The shell holds pages to the network limit chosen for games.
         if gaming != told_gaming && shell.dispatch(Command::SetGameInFront(gaming)) {
             told_gaming = gaming;
         }
 
-        let throttle = gaming || cpu_throttled;
+        // On battery, with the saver on: hidden pages pause sooner, and the
+        // processes step back while another app is in front.
+        let battery = wanted.battery_saver && native::on_battery();
+        if battery != told_battery && shell.dispatch(Command::SetOnBattery(battery)) {
+            told_battery = battery;
+        }
+        let throttle = throttle_wanted(
+            gaming && effects.slow_down,
+            cpu_throttled,
+            battery,
+            native::aven_in_front(&tree),
+        );
         if throttle != throttling {
             throttling = throttle;
             if !throttle {
@@ -234,13 +317,13 @@ fn watch(app: tauri::AppHandle, shell: Handle) {
         // the interface is told when what it shows changes, not on every
         // step it would round away. Efficiency mode alone used to go untold.
         let step = if used_mb >= 1024 { 100 } else { 10 };
-        let now = (used_mb / step * step, gaming, throttle);
+        let now = (used_mb / step * step, gaming, throttle, battery);
         if shown != Some(now) {
             shown = Some(now);
             if let Some(window) = app.get_webview_window(super::MAIN_LABEL) {
                 let _ = window.eval(format!(
-                    "window.dispatchEvent(new CustomEvent('aven:resources',{{detail:{{memory:{},game:{},throttled:{}}}}}))",
-                    now.0, gaming, throttle
+                    "window.dispatchEvent(new CustomEvent('aven:resources',{{detail:{{memory:{},game:{},throttled:{},battery:{}}}}}))",
+                    now.0, gaming, throttle, battery
                 ));
             }
         }
@@ -448,6 +531,58 @@ mod native {
         (bytes / (1024 * 1024), times)
     }
 
+    /// Whether Windows says the PC runs on its battery.
+    pub(super) fn on_battery() -> bool {
+        use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut status = SYSTEM_POWER_STATUS::default();
+        // SAFETY: an owned out-struct.
+        if unsafe { GetSystemPowerStatus(&mut status) }.is_err() {
+            return false;
+        }
+        super::runs_on_battery(status.ACLineStatus, status.BatteryFlag)
+    }
+
+    /// The program file name of the window in front, as game mode notes it.
+    pub(super) fn foreground_exe() -> Option<String> {
+        use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_WIN32};
+        // SAFETY: plain queries on the foreground window and its process,
+        // into a buffer owned here.
+        unsafe {
+            let window = GetForegroundWindow();
+            if window.0.is_null() {
+                return None;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(window, Some(&mut pid));
+            let process = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+            let mut buffer = [0u16; 1024];
+            let mut size = buffer.len() as u32;
+            QueryFullProcessImageNameW(
+                process.0,
+                PROCESS_NAME_WIN32,
+                windows::core::PWSTR(buffer.as_mut_ptr()),
+                &mut size,
+            )
+            .ok()?;
+            let path = String::from_utf16_lossy(buffer.get(..size as usize)?);
+            aven_core::game_profiles::exe_name(&path)
+        }
+    }
+
+    /// Whether the window in front belongs to Aven.
+    pub(super) fn aven_in_front(tree: &HashSet<u32>) -> bool {
+        // SAFETY: plain queries on the current foreground window.
+        unsafe {
+            let window = GetForegroundWindow();
+            if window.0.is_null() {
+                return false;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(window, Some(&mut pid));
+            tree.contains(&pid)
+        }
+    }
+
     /// Whether another application fills the screen in front: Windows' own
     /// answer (an exclusive fullscreen game, or a full-screen app), or a
     /// borderless window as large as its monitor. Aven itself never counts,
@@ -587,6 +722,52 @@ mod tests {
             "96 MB touched must count as used, counted {touched} MB"
         );
         assert_eq!(std::hint::black_box(&asked)[4096], 1);
+    }
+
+    #[test]
+    fn the_battery_counts_only_when_the_mains_are_off_and_a_battery_is_there() {
+        assert!(runs_on_battery(0, 1), "on battery, charge high");
+        assert!(runs_on_battery(0, 8 | 2), "on battery, low");
+        assert!(!runs_on_battery(1, 8), "plugged in, charging");
+        assert!(!runs_on_battery(255, 1), "mains state unknown");
+        assert!(!runs_on_battery(0, 128), "a desktop has no battery");
+        assert!(!runs_on_battery(0, 255), "battery state unknown");
+    }
+
+    #[test]
+    fn a_game_seen_goes_first_once_and_an_unchanged_list_is_not_written_again() {
+        assert_eq!(seen_update(None, "a.exe").as_deref(), Some(r#"["a.exe"]"#));
+        assert_eq!(
+            seen_update(Some(r#"["b.exe","a.exe"]"#), "a.exe").as_deref(),
+            Some(r#"["a.exe","b.exe"]"#)
+        );
+        assert_eq!(seen_update(Some(r#"["a.exe","b.exe"]"#), "a.exe"), None);
+        assert_eq!(
+            seen_update(Some("not json"), "a.exe").as_deref(),
+            Some(r#"["a.exe"]"#),
+            "a damaged list starts again"
+        );
+    }
+
+    #[test]
+    fn on_battery_aven_steps_back_only_while_another_app_is_in_front() {
+        assert!(
+            !throttle_wanted(false, false, true, true),
+            "in front, on battery"
+        );
+        assert!(
+            throttle_wanted(false, false, true, false),
+            "behind, on battery"
+        );
+        assert!(
+            !throttle_wanted(false, false, false, false),
+            "behind, plugged in"
+        );
+        assert!(throttle_wanted(true, false, false, true), "a game always");
+        assert!(
+            throttle_wanted(false, true, false, true),
+            "the processor cap always"
+        );
     }
 
     #[test]

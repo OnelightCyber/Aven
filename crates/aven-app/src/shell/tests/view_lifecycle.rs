@@ -1849,3 +1849,26 @@ mod suspending {
         a_refused_page_is_asked_again_once_sleep_is_turned_back_on
     }
 }
+
+#[test]
+fn on_battery_a_hidden_page_pauses_after_ten_seconds_instead_of_thirty() {
+    let (mut shell, _engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    assert_eq!(
+        shell.residency.dormant_after(),
+        std::time::Duration::from_secs(30)
+    );
+    shell.handle(Command::SetOnBattery(true));
+    assert_eq!(
+        shell.residency.dormant_after(),
+        crate::shell::view_lifecycle::BATTERY_DORMANT_GRACE
+    );
+    // A shorter grace the person chose still holds on battery.
+    shell.handle(Command::SetAppSetting {
+        key: "performance.after".into(),
+        value: "5".into(),
+    });
+    assert!(shell.residency.dormant_after() <= std::time::Duration::from_secs(10));
+    shell.handle(Command::SetOnBattery(false));
+    assert!(shell.residency.dormant_after() <= std::time::Duration::from_secs(30));
+}

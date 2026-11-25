@@ -210,6 +210,7 @@ pub const REGISTRY: &[CommandSpec] = &[
         Keys::same("CmdOrCtrl+Shift+C"),
         Group::Edit,
     ),
+    command("page.readAloud", "Read Aloud", Keys::NONE, Group::Edit),
     command(
         "page.autofillPassword",
         "AutoFill Password…",

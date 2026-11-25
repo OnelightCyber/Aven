@@ -385,6 +385,11 @@ pub enum Command {
     },
     /// Whether a game holds the foreground, as native game mode sees it.
     SetGameInFront(bool),
+    /// Whether the PC runs on its battery and the person lets Aven save it.
+    SetOnBattery(bool),
+    /// The network limit, in megabits per second, the profile of the game in
+    /// front sets; `None` keeps the one set for every game.
+    SetGameNetworkLimit(Option<u32>),
     Focus(aven_ipc::FocusControl),
     /// The running focus session reached its next change.
     FocusWake,
@@ -829,6 +834,12 @@ pub enum Command {
     /// memory, never page content. Asks for a fresh measurement on the way.
     TaskSnapshot {
         reply: SyncSender<(Vec<aven_ipc::TaskTabView>, u32)>,
+    },
+    /// Reads the page in front aloud, or pauses, resumes, stops it, or only
+    /// says where it is. A start reads at the speed the person chose.
+    ReadAloud {
+        action: aven_core::read_aloud::Action,
+        reply: SyncSender<aven_core::read_aloud::State>,
     },
     /// The person put `id` to sleep from the task manager. The page's own
     /// safety check still decides; a shown page never sleeps.

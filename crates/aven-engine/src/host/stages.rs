@@ -72,6 +72,28 @@ impl EngineHost {
         crate::devtools::send(&view.view, "Runtime.evaluate", &parameters);
     }
 
+    /// Asks the tab's page to read aloud, pause, resume or stop, through
+    /// the view's DevTools channel. The page answers in one word.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn read_aloud(
+        &self,
+        id: ItemId,
+        action: aven_core::read_aloud::Action,
+        done: aven_core::ports::engine::ReadAloudDone,
+    ) {
+        use wry::WebViewExtWindows;
+        let Some(view) = self.views.get(&id) else {
+            return done(aven_core::read_aloud::State::Unavailable);
+        };
+        let core = view.view.webview();
+        crate::devtools::call(
+            &core,
+            "Runtime.evaluate",
+            &crate::read_aloud::parameters(action),
+            move |answer| done(crate::read_aloud::state_of(answer.as_deref())),
+        );
+    }
+
     /// Darkens one page, or hands it back its own colours: a site the
     /// person set apart while the others are darkened.
     #[cfg(target_os = "windows")]

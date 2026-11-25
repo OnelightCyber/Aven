@@ -57,6 +57,8 @@
   import { loadToolSlot } from "$features/tools";
   import * as toolHost from "$session/tools.svelte";
   import * as notices from "$session/notice.svelte";
+  import { readAloud } from "$domain/read-aloud";
+  import type { ReadAloudStateV1 } from "$shared/ipc/bindings";
   import { SettingsNavigation } from "$features/settings";
   import { loadLibraryPage } from "$features/library";
   import { loadHistoryPage } from "$features/history";
@@ -72,6 +74,7 @@
     PrivateBar,
     PrivateReturn,
     ResourceMeter,
+    ReadAloudChip,
     Sidebar,
     SidebarSearch,
     SidebarNotice,
@@ -81,7 +84,7 @@
   import { fullscreen } from "$shared/lib/fullscreen.svelte";
   import { windowMaximized } from "$shared/lib/maximized.svelte";
   import WindowCaption from "$shared/ui/WindowCaption";
-  import { gameMode } from "$shared/lib/resources.svelte";
+  import { batterySaving, gameMode } from "$shared/lib/resources.svelte";
   import { holdStill } from "$shared/lib/still-sheet";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { tabs } from "$domain/tabs";
@@ -233,6 +236,9 @@
   // jumps to its end, so nothing runs behind the game and nothing is left
   // halfway. The rules are attached only then (see still-sheet).
   $effect(() => holdStill("game", gameMode()));
+  // On battery, when the person lets Aven save it, the same: no animation
+  // spends power for show.
+  $effect(() => holdStill("battery", batterySaving()));
 
   // Streamer mode marks the whole document, menus drawn outside the shell
   // included: the stylesheet blurs what is marked private.
@@ -280,6 +286,7 @@
   onDestroy(() => {
     splitGeneration++;
     releaseSplit?.();
+    readAloud.dispose();
   });
   let inWork = $derived(browserPage.currentPage() === "work");
   // Settings stands beside the rail the way a tool panel does.
@@ -370,6 +377,13 @@
     if (copied) notices.show(m.notice_link_copied());
   }
 
+  /** Says why the page in front could not be read aloud. */
+  function readingStarted(state: ReadAloudStateV1) {
+    if (state === "no_text") notices.show(m.read_aloud_no_text());
+    if (state === "no_voice") notices.show(m.read_aloud_no_voice());
+    if (state === "unavailable") notices.show(m.read_aloud_unavailable());
+  }
+
   // Loaded when a command first asks to clear a site's data, then kept: the
   // dialog closes itself, and a native modal must never be removed while open.
   let ClearSiteData = $state.raw<Component | null>(null);
@@ -387,6 +401,7 @@
       if (command.id === "split.choose") chooseSplit();
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
+      if (command.id === "page.readAloud") void readAloud.toggle().then(readingStarted);
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       if (command.id === "find.show") findInPage.show(tabs.activeId());
@@ -620,6 +635,7 @@
         <PrivateBar />{:else}<Dock>
           {#snippet above()}
             <ResourceMeter />
+            <ReadAloudChip />
             <div
               class="dock-sites"
               data-essentials-drop

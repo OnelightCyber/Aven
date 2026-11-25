@@ -975,6 +975,10 @@ impl Shell {
             self.engine
                 .set_consent_exceptions(self.consent_except.hosts().to_vec());
         }
+        if key == aven_core::clean_links::SETTING {
+            self.clean_links = value != "false";
+            self.engine.set_clean_links(self.clean_links);
+        }
         if key == "privacy.cookie-banners" && self.consent_refusal != (value == "true") {
             self.consent_refusal = value == "true";
             self.engine.set_consent_refusal(self.consent_refusal);

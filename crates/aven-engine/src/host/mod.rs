@@ -193,6 +193,9 @@ struct ObservedView {
     _audio_observer: Option<objc2::rc::Retained<crate::platform::macos::audio::AudioObserver>>,
     #[cfg(target_os = "windows")]
     audio_observer: Option<crate::platform::imp::AudioObserver>,
+    /// Takes trackers out of the addresses the page is about to load.
+    #[cfg(target_os = "windows")]
+    _link_cleaner: Option<crate::platform::imp::LinkCleaner>,
     #[cfg(target_os = "macos")]
     _fullscreen_observer:
         objc2::rc::Retained<crate::platform::macos::fullscreen::FullscreenObserver>,

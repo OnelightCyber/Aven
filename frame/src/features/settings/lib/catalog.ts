@@ -390,6 +390,12 @@ export const fields = {
     description: m.pref_search_engines_help,
     initial: "",
   },
+  "privacy.clean-links": {
+    section: "privacy",
+    label: m.privacy_clean_links,
+    description: m.privacy_clean_links_help,
+    initial: true,
+  },
   "privacy.cookie-banners": {
     section: "privacy",
     windowsOnly: true,
@@ -586,6 +592,26 @@ export const fields = {
       { value: "save-memory", label: m.pref_performance_memory_option_1 },
       { value: "keep-ready", label: m.pref_performance_memory_option_2 },
     ],
+  },
+  "read-aloud.rate": {
+    section: "shortcuts",
+    windowsOnly: true,
+    label: m.pref_read_aloud_rate,
+    description: m.pref_read_aloud_rate_help,
+    initial: "100",
+    options: [
+      { value: "75", label: m.pref_read_aloud_rate_option_0 },
+      { value: "100", label: m.pref_read_aloud_rate_option_1 },
+      { value: "125", label: m.pref_read_aloud_rate_option_2 },
+      { value: "150", label: m.pref_read_aloud_rate_option_3 },
+    ],
+  },
+  "performance.battery-saver": {
+    section: "performance",
+    windowsOnly: true,
+    label: m.pref_battery_saver,
+    description: m.pref_battery_saver_help,
+    initial: true,
   },
   "performance.game-mode": {
     section: "performance",

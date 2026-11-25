@@ -7,11 +7,15 @@ pub mod blocker;
 pub mod bookmarks;
 pub mod browsing_data;
 pub mod certificates;
+/// Tracking parameters taken out of addresses before they open or are copied.
+pub mod clean_links;
 pub mod commands;
 pub mod downloads;
 pub mod export;
 pub mod extension_data;
 pub mod extensions;
+/// What game mode does, game by game.
+pub mod game_profiles;
 pub mod geometry;
 pub mod http_auth;
 pub mod icon;
@@ -31,6 +35,8 @@ pub mod permissions;
 pub mod ports;
 pub mod profiles;
 pub mod proxy;
+/// The page in front read aloud by a voice installed on the PC.
+pub mod read_aloud;
 pub mod runtime_security;
 pub mod search;
 pub mod session;

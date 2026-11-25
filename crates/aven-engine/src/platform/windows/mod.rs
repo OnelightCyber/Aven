@@ -39,6 +39,8 @@ pub(crate) use find::{find, FindReport, FindSession};
 pub(crate) use http_auth::BasicAuthResponder;
 mod audio;
 pub use audio::{install_audio_observer, AudioObserver};
+mod clean_links;
+pub use clean_links::{install_link_cleaner, LinkCleaner};
 mod automatic_pip;
 mod favicon;
 pub use favicon::{install_favicon_observer, FaviconObserver};

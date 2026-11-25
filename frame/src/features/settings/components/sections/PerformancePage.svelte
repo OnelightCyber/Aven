@@ -4,6 +4,8 @@
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PerformanceExceptions from "../PerformanceExceptions.svelte";
+  import { IS_WINDOWS } from "$shared/platform";
+  import GameProfiles from "../GameProfiles.svelte";
 </script>
 
 <SettingsGroup title={m.settings_sleeping_tabs()}
@@ -12,7 +14,13 @@
     preference="performance.after"
   /></SettingsGroup
 ><SettingsGroup title={m.settings_resource_policy()}
-  ><PreferenceSelect id="performance.memory" preference="performance.memory" /></SettingsGroup
+  ><PreferenceSelect
+    id="performance.memory"
+    preference="performance.memory"
+  />{#if IS_WINDOWS}<PreferenceSwitch
+      id="performance.battery-saver"
+      preference="performance.battery-saver"
+    />{/if}</SettingsGroup
 >
 <SettingsGroup title={m.settings_game_mode()}
   ><PreferenceSwitch
@@ -29,6 +37,11 @@
     preference="performance.network-cap-when"
   /></SettingsGroup
 >
+{#if IS_WINDOWS}
+  <SettingsGroup title={m.pref_game_profiles()} description={m.pref_game_profiles_help()}>
+    <GameProfiles />
+  </SettingsGroup>
+{/if}
 <SettingsGroup
   title={m.pref_performance_exceptions()}
   description={m.pref_performance_exceptions_help()}

@@ -3,6 +3,7 @@ import { forgetDrafts } from "$shared/lib/drafts";
 import { flushSync } from "svelte";
 import type { ItemsState, SpaceLookInputV1, TabMenuContext, TabView } from "$shared/ipc/bindings";
 import { settle } from "$domain/operations";
+import { copyLink } from "$domain/links";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { TabProjectionModel } from "./tabs-model";
@@ -214,16 +215,6 @@ export function takeMenuTargetUrl(): string | null {
 /** Copies the address of the page in front, for the Copy Link command. */
 export function copyActiveLink(): Promise<boolean> {
   return copyLink(activeTab()?.url);
-}
-
-/** Whether the address reached the clipboard, so chrome can say so. */
-function copyLink(url: string | null | undefined): Promise<boolean> {
-  if (!url) return Promise.resolve(false);
-  return navigator.clipboard.writeText(url).then(
-    () => true,
-    // A denied clipboard is a user-visible no-op, never a chrome failure.
-    () => false,
-  );
 }
 
 /** Space intents settle on native's answer; the projection carries the result. */

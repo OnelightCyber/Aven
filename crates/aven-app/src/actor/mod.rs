@@ -1039,6 +1039,23 @@ impl Handle {
 
     /// The task manager's tabs and how many sleep; an unprocessed request
     /// disconnects the receiver instead of inventing an empty answer.
+    /// The page in front's answer to a reading aloud request.
+    pub fn read_aloud(
+        &self,
+        action: aven_core::read_aloud::Action,
+    ) -> std::sync::mpsc::Receiver<aven_core::read_aloud::State> {
+        let (reply, receiver) = sync_channel(1);
+        if let Err(
+            TryPushError::Full(command)
+            | TryPushError::Sealed(command)
+            | TryPushError::Closed(command),
+        ) = self.queue.try_push(Command::ReadAloud { action, reply })
+        {
+            finish_unprocessed_command(command, ShutdownOutcome::Unclean);
+        }
+        receiver
+    }
+
     pub fn task_snapshot(&self) -> std::sync::mpsc::Receiver<(Vec<aven_ipc::TaskTabView>, u32)> {
         let (reply, receiver) = sync_channel(1);
         if let Err(

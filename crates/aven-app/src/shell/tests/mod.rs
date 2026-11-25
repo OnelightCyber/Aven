@@ -350,6 +350,7 @@ pub(crate) struct FakeEngine {
     release_spare_calls: std::sync::atomic::AtomicUsize,
     engine_ready: Mutex<Vec<Option<Partition>>>,
     reputation_checking: Mutex<Vec<bool>>,
+    read_aloud: Mutex<Vec<(ItemId, aven_core::read_aloud::Action)>>,
     media_capture_stops: Mutex<Vec<(ItemId, NavigationPresentationId)>>,
     navigation_requests: Mutex<Vec<NavigationRequestId>>,
     zoom_requests: Mutex<Vec<(ItemId, f64, ZoomRequestId)>>,
@@ -428,6 +429,10 @@ impl FakeEngine {
     fn warm_spare_calls(&self) -> usize {
         self.warm_spare_calls
             .load(std::sync::atomic::Ordering::Acquire)
+    }
+    /// Every reading aloud request the shell passed on, in order.
+    fn read_aloud_calls(&self) -> Vec<(ItemId, aven_core::read_aloud::Action)> {
+        self.read_aloud.lock().unwrap().clone()
     }
     /// Every SmartScreen choice the shell passed on, in order.
     fn reputation_checking(&self) -> Vec<bool> {
@@ -1155,6 +1160,15 @@ impl Engine for FakeEngine {
     }
     fn set_reputation_checking(&self, required: bool) {
         self.reputation_checking.lock().unwrap().push(required);
+    }
+    fn read_aloud(
+        &self,
+        id: ItemId,
+        action: aven_core::read_aloud::Action,
+        done: aven_core::ports::engine::ReadAloudDone,
+    ) {
+        self.read_aloud.lock().unwrap().push((id, action));
+        done(aven_core::read_aloud::State::Speaking);
     }
     fn prepare_profile(&self, partition: Partition) {
         let kind = match partition {

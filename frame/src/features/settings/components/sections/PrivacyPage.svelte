@@ -19,6 +19,9 @@
 </script>
 
 <ProtectionControls />
+<SettingsGroup title={m.privacy_links_group()}>
+  <PreferenceSwitch id="privacy.clean-links" preference="privacy.clean-links" />
+</SettingsGroup>
 {#if IS_WINDOWS}<WindowsPrivacy />{/if}
 {#if IS_WINDOWS}
   <SettingsGroup title={m.privacy_cookie_banners_group()}>

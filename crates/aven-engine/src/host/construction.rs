@@ -2762,6 +2762,9 @@ impl EngineHost {
                 crate::platform::imp::install_audio_observer(&view, changed)
             }
         };
+        // Trackers taken out of the addresses this page loads, when wanted.
+        #[cfg(target_os = "windows")]
+        let link_cleaner = crate::platform::imp::install_link_cleaner(&view);
         let observation_permit = event_permit.clone();
         let observation_navigation = navigation.clone();
         let observer = match crate::platform::imp::install_navigation_observer(
@@ -2869,6 +2872,8 @@ impl EngineHost {
             _audio_observer: audio_observer,
             #[cfg(target_os = "windows")]
             audio_observer,
+            #[cfg(target_os = "windows")]
+            _link_cleaner: link_cleaner,
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             _fullscreen_observer: fullscreen_observer,
             replay_safety,

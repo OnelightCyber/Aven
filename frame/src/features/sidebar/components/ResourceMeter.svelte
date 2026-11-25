@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import { efficiency, gameMode, memoryUsed } from "$shared/lib/resources.svelte";
+  import { batterySaving, efficiency, gameMode, memoryUsed } from "$shared/lib/resources.svelte";
   import * as tools from "$session/tools.svelte";
 
   // A quiet line at the foot of the sidebar: what Aven uses right now, and a
@@ -19,6 +19,7 @@
     if (shown === null) return "";
     const parts = [m.resources_label({ memory: shown })];
     if (gameMode()) parts.push(m.resources_game());
+    else if (batterySaving()) parts.push(m.resources_battery());
     else if (efficiency()) parts.push(m.resources_throttled());
     return parts.join(" · ");
   });
@@ -33,7 +34,10 @@
     onclick={() =>
       tools.activeTool() === "performance" ? tools.close() : tools.open("performance")}
   >
-    <span class="dot" data-game={gameMode() || undefined} data-eco={efficiency() || undefined}
+    <span
+      class="dot"
+      data-game={gameMode() || undefined}
+      data-eco={efficiency() || batterySaving() || undefined}
     ></span>
     <span class="value">{shown}</span>
   </button>{/if}

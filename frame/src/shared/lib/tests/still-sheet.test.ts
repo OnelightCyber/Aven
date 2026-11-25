@@ -14,6 +14,15 @@ describe("still sheet", () => {
     expect(stillHeld()).toBe(false);
   });
 
+  it("holds still on battery as for a game, and the two let go apart", () => {
+    holdStill("battery", true);
+    holdStill("game", true);
+    holdStill("game", false);
+    expect(stillHeld()).toBe(true);
+    holdStill("battery", false);
+    expect(stillHeld()).toBe(false);
+  });
+
   it("is attached to the document only while held, where the document can adopt sheets", () => {
     if (typeof document === "undefined" || !("adoptedStyleSheets" in document)) return;
     const before = document.adoptedStyleSheets.length;

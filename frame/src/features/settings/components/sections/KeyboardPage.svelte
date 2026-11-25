@@ -2,12 +2,13 @@
   import * as m from "$shared/i18n/messages";
   import { keymap, type KeymapEntry, type KeymapOutcome } from "$domain/keymap";
   import { preferences } from "$domain/preferences";
-  import { IS_MAC } from "$shared/platform";
+  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
   import { acceleratorFrom, acceleratorKeys, heldModifiers } from "$shared/lib/accelerator";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
+  import PreferenceSelect from "../PreferenceSelect.svelte";
   import LauncherShortcut from "../LauncherShortcut.svelte";
   import ShortcutField from "../ShortcutField.svelte";
   import { commandTitle, keymapSections } from "../../lib/keymap-model";
@@ -169,7 +170,13 @@
   </div>
 {/if}
 <SettingsGroup title={m.settings_accessibility()}
-  ><PreferenceSwitch id="accessibility.contrast" preference="ui.contrast" /></SettingsGroup
+  ><PreferenceSwitch
+    id="accessibility.contrast"
+    preference="ui.contrast"
+  />{#if IS_WINDOWS}<PreferenceSelect
+      id="read-aloud.rate"
+      preference="read-aloud.rate"
+    />{/if}</SettingsGroup
 >
 
 <style>

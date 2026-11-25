@@ -505,3 +505,51 @@ fn a_stored_smartscreen_choice_reaches_the_engine() {
     });
     assert_eq!(engine.reputation_checking(), [false, true]);
 }
+
+#[test]
+fn reading_aloud_asks_the_page_in_front_at_the_speed_chosen() {
+    use aven_core::read_aloud::{Action, State};
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let id = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id,
+        input: "https://example.com/article".into(),
+    });
+    shell.handle(Command::SetAppSetting {
+        key: "read-aloud.rate".into(),
+        value: "125".into(),
+    });
+    let (reply, answer) = std::sync::mpsc::sync_channel(1);
+    // Whatever speed the request carries, the person's choice is read.
+    shell.handle(Command::ReadAloud {
+        action: Action::Start { rate_percent: 999 },
+        reply,
+    });
+    assert_eq!(answer.recv().unwrap(), State::Speaking);
+    assert_eq!(
+        engine.read_aloud_calls(),
+        [(id, Action::Start { rate_percent: 125 })]
+    );
+    let (reply, answer) = std::sync::mpsc::sync_channel(1);
+    shell.handle(Command::ReadAloud {
+        action: Action::Pause,
+        reply,
+    });
+    assert_eq!(answer.recv().unwrap(), State::Speaking);
+    assert_eq!(engine.read_aloud_calls().last(), Some(&(id, Action::Pause)));
+}
+
+#[test]
+fn reading_aloud_without_a_page_in_front_answers_that_it_cannot() {
+    use aven_core::read_aloud::{Action, State};
+    let (mut shell, engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let (reply, answer) = std::sync::mpsc::sync_channel(1);
+    shell.handle(Command::ReadAloud {
+        action: Action::Start { rate_percent: 100 },
+        reply,
+    });
+    assert_eq!(answer.recv().unwrap(), State::Unavailable);
+    assert!(engine.read_aloud_calls().is_empty());
+}

@@ -19,6 +19,8 @@ impl Shell {
         self.engine
             .set_consent_exceptions(self.consent_except.hosts().to_vec());
         self.engine.set_consent_refusal(self.consent_refusal);
+        // Before any view exists: no first page keeps its trackers.
+        self.engine.set_clean_links(self.clean_links);
         // Runtime update state is independent of session recovery and chrome
         // reloads. Querying the sticky engine state also repairs a callback
         // that arrived before the shell callback ingress was installed.

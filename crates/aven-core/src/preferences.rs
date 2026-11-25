@@ -54,6 +54,10 @@ pub const KEYS: &[&str] = &[
     "performance.after",
     "performance.memory",
     "performance.game-mode",
+    "performance.battery-saver",
+    crate::read_aloud::RATE_SETTING,
+    crate::game_profiles::PROFILES_SETTING,
+    crate::game_profiles::SEEN_SETTING,
     "performance.memory-cap",
     "performance.cpu-cap",
     "performance.network-cap",
@@ -83,6 +87,7 @@ pub const KEYS: &[&str] = &[
     "privacy.streamer-mode",
     "privacy.streamer-auto",
     "privacy.cookie-banners-except",
+    crate::clean_links::SETTING,
     crate::setups::SETTING,
 ];
 
@@ -297,6 +302,11 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         }),
         "focus.goal" => matches!(value, "30" | "60" | "120" | "180" | "240" | "360"),
         "performance.after" => matches!(value, "5" | "15" | "30" | "60"),
+        crate::read_aloud::RATE_SETTING => crate::read_aloud::RATES.contains(&value),
+        crate::game_profiles::PROFILES_SETTING => {
+            crate::game_profiles::parse_profiles(value).is_some()
+        }
+        crate::game_profiles::SEEN_SETTING => crate::game_profiles::parse_seen(value).is_some(),
         "performance.memory" => matches!(value, "balanced" | "save-memory" | "keep-ready"),
         // Megabytes for all of Aven's processes; 0 is no cap.
         "performance.memory-cap" => {
@@ -305,9 +315,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         // A share of the whole processor; 0 is no cap.
         "performance.cpu-cap" => matches!(value, "0" | "25" | "50" | "75"),
         // Megabits per second for each page; 0 is no limit.
-        "performance.network-cap" => {
-            matches!(value, "0" | "1" | "2" | "5" | "10" | "25" | "50")
-        }
+        "performance.network-cap" => crate::game_profiles::NETWORK_CAPS.contains(&value),
         "performance.network-cap-when" => matches!(value, "game" | "always"),
         // One site per line, each already in the form the shell matches on.
         "focus.blocked" | "performance.exceptions" => {
@@ -370,11 +378,13 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "time.track"
         | "performance.sleep"
         | "performance.game-mode"
+        | "performance.battery-saver"
         | "updates.auto-check"
         | "privacy.smartscreen"
         | "privacy.cookie-banners"
         | "privacy.streamer-mode"
         | "privacy.streamer-auto"
+        | "privacy.clean-links"
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }

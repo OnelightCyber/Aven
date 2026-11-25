@@ -26,6 +26,16 @@ pub(super) enum HttpsFallback {
 }
 
 impl Shell {
+    /// `url` without its trackers, when the person wants links clean: the
+    /// addresses Aven opens itself, typed, pasted or handed over by another
+    /// app, never reach the site with them.
+    pub(super) fn cleaned_link(&self, url: String) -> String {
+        if !self.clean_links {
+            return url;
+        }
+        aven_core::clean_links::clean_str(&url).unwrap_or(url)
+    }
+
     /// The address to load in place of `url`, when it is tried over https.
     pub(super) fn https_first(&mut self, id: ItemId, url: &str) -> Option<String> {
         self.https_first.pending.remove(&id);
