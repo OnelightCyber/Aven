@@ -6,8 +6,26 @@ Notable changes to Aven. The format follows
 
 ## Unreleased
 
+## 1.0.7 - 2026-11-25
+
 ### Added
 
+- Clean links: tracking tags (utm_, fbclid, gclid and the like) come out of
+  an address before its page opens and when you copy a link. Pages never
+  need them; the rest of the address stays as it was. On unless turned off
+  (Settings, Privacy & security).
+- Read aloud: the page in front read by a voice installed on the PC, from
+  the page menu or a keyboard shortcut, with pause, resume and stop in the
+  sidebar and a choice of speed (Settings, Keyboard & accessibility).
+  Nothing is sent anywhere.
+- Game by game: game mode keeps a list of the games it saw, and each can
+  have its own behaviour (not a game, keep pages awake, or keep pages awake
+  with Aven at full speed) and its own network limit (Settings,
+  Performance). The list stays on the PC.
+- A battery saver: on battery, hidden tabs pause after 10 seconds instead of
+  30, Aven slows its processes while its window is not in front, and the
+  interface stops its animations. The foot of the sidebar says when it is
+  saving power. On unless turned off (Settings, Performance).
 - Setups: save how Aven looks and is laid out under a name, switch between
   setups, and carry one to another machine as a file (Settings, Appearance).
   A setup changes appearance and layout only; a file from someone else
@@ -43,6 +61,10 @@ Notable changes to Aven. The format follows
 
 ### Changed
 
+- Agents that run through Claude Code answer sooner: the run for the next
+  step starts while Aven carries out the tools asked for, the answer is
+  taken as soon as it is written, and the part of the conversation a step
+  shares with the one before is read from the provider's cache.
 - Aven opens faster: the interface reads every setting in one call at
   startup instead of one call a setting.
 - The first opening of Appearance no longer waits for the graphics driver:
