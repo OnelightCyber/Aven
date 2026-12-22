@@ -181,6 +181,7 @@ impl Shell {
         }
         if position == NewTabPosition::AfterCurrent {
             let roots = self.items.roots(today);
+            let current = current.map(|current| self.items.root_of(current));
             if let Some(at) =
                 current.and_then(|current| roots.iter().position(|root| *root == current))
             {
@@ -328,7 +329,7 @@ impl Shell {
             win.active = None;
         }
         let pos = self
-            .successor_pool(profile, space)
+            .successor_pool(profile, space, Some(id))
             .iter()
             .position(|x| *x == id);
         let mut fx = self.items.remove(id);
@@ -397,14 +398,21 @@ impl Shell {
     }
 
     /// The tabs a closed active one may hand the window to: the space's open
-    /// tabs only, so closing never wakes an Essential or a pinned page. The
-    /// private window has no such sections and keeps walking every tab.
-    pub(super) fn successor_pool(&self, profile: ProfileId, space: SpaceId) -> Vec<ItemId> {
+    /// tabs only, so closing never wakes an Essential, a pinned page or one
+    /// folded away, but for `leaving`, whose place it is. The private window
+    /// has no such sections and keeps walking every tab.
+    pub(super) fn successor_pool(
+        &self,
+        profile: ProfileId,
+        space: SpaceId,
+        leaving: Option<ItemId>,
+    ) -> Vec<ItemId> {
         if self.incognito_profile(profile) {
-            self.keyboard_tabs(space)
-        } else {
-            self.regular_tabs(space)
+            return self.keyboard_tabs(space);
         }
+        let mut tabs = self.regular_tabs(space);
+        tabs.retain(|id| Some(*id) == leaving || !self.folded_away(*id));
+        tabs
     }
 
     /// Which tab takes over from a closed active one, by the person's choice.
@@ -416,7 +424,7 @@ impl Shell {
         space: SpaceId,
         at: Option<usize>,
     ) -> Option<ItemId> {
-        let tabs = self.successor_pool(profile, space);
+        let tabs = self.successor_pool(profile, space, None);
         if tabs.is_empty() {
             return None;
         }
@@ -588,13 +596,12 @@ impl Shell {
             return None;
         }
         let tab = item.tab()?;
-        let position = (section == SpaceSection::Today && item.parent.is_none())
-            .then(|| {
-                self.items
-                    .roots(item.placement)
-                    .iter()
-                    .position(|root| *root == id)
-            })
+        let siblings = match item.parent {
+            Some(folder) => self.items.children(folder),
+            None => self.items.roots(item.placement),
+        };
+        let position = (section == SpaceSection::Today)
+            .then(|| siblings.iter().position(|sibling| *sibling == id))
             .flatten()
             .and_then(|at| u32::try_from(at).ok());
         Some(aven_core::session::PersistedClosedTab {
@@ -606,6 +613,7 @@ impl Shell {
             session_id: now.map(|_| aven_core::ids::ClosedSessionId::generate()),
             closed_at_ms: now,
             position,
+            folder: item.parent,
         })
     }
 
@@ -662,12 +670,23 @@ impl Shell {
         self.items.set_title(id, entry.title.clone());
         self.recently_closed.remove(position);
         self.extension_sessions_changed(profile);
-        if let Some(before) = entry
+        // Back into the folder it was closed from, while that is still there.
+        let folder = entry.folder.filter(|folder| {
+            self.items.is_folder(*folder)
+                && self.items.get(*folder).map(|item| item.placement) == Some(today)
+        });
+        let siblings = folder.map_or_else(
+            || self.items.roots(today),
+            |folder| self.items.children(folder),
+        );
+        let before = entry
             .position
-            .and_then(|at| self.items.roots(today).get(at as usize).copied())
-            .filter(|root| *root != id)
-        {
-            self.items.move_tab_to_root(id, today, Some(before));
+            .and_then(|at| siblings.get(at as usize).copied())
+            .filter(|root| *root != id);
+        if let Some(folder) = folder {
+            self.items.move_tab_to_folder(id, folder, before);
+        } else if before.is_some() && entry.folder.is_none() {
+            self.items.move_tab_to_root(id, today, before);
         }
         // A New Tab that was only there to keep the space from being empty
         // gives way to the page that comes back.
@@ -841,9 +860,12 @@ impl Shell {
             section: SpaceSection::Today,
         };
         let siblings = self.items.roots(placement);
+        // A page opened from a folder stands after it: what a folder holds is
+        // what the person put there.
+        let beside = self.items.root_of(source);
         let next = siblings
             .iter()
-            .position(|id| *id == source)
+            .position(|id| *id == beside)
             .and_then(|index| siblings.get(index + 1))
             .copied();
         self.items.move_tab_to_root(child, placement, next);
@@ -984,6 +1006,7 @@ impl Shell {
             return None;
         }
         let next = after.and_then(|after| {
+            let after = self.items.root_of(after);
             let roots = self.items.roots(today);
             let at = roots.iter().position(|root| *root == after)?;
             roots.get(at + 1).copied().filter(|next| *next != id)
