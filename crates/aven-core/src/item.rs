@@ -167,6 +167,9 @@ pub enum PageRequest {
     InsecureAutofill,
     /// The page stopped responding; the person may wait or end it.
     Unresponsive,
+    /// The page kept the person from leaving; the engine took the screen and
+    /// the dialogs from it.
+    Holding,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,6 +224,11 @@ impl TabState {
 
     pub fn has_view(&self) -> bool {
         self.view
+    }
+
+    /// Whether the card says that the page keeps the person from leaving.
+    pub fn holds_person(&self) -> bool {
+        matches!(self.page_request.as_deref(), Some(PageRequest::Holding))
     }
 
     /// Whether the native view is laid out: it lives and no failure covers
