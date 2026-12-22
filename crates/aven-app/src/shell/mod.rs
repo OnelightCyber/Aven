@@ -10,6 +10,7 @@ mod bookmarks;
 mod bootstrap;
 mod browsing_data;
 mod certificates;
+mod duplicates;
 mod effects;
 mod engine_events;
 mod extension_actions;
@@ -19,6 +20,7 @@ mod extension_data;
 mod extension_store;
 mod favicon_probe;
 mod favicons;
+mod folders;
 mod fullscreen;
 mod history;
 mod history_list;
@@ -298,6 +300,9 @@ pub struct Shell {
     closed_projected: Vec<(ProfileId, aven_core::ids::ClosedSessionId)>,
     roster: profile_roster::RosterState,
     space_memory: spaces::SpaceMemory,
+    folders: folders::FolderState,
+    /// A clean-up of duplicate tabs waiting for pages to answer.
+    duplicates: Option<duplicates::DuplicateSweep>,
     /// Kinds of application link each profile's sites may open without
     /// asking, as (site, scheme). Saved profiles read theirs from the store;
     /// a private profile keeps them only until the session ends.
@@ -607,6 +612,8 @@ impl Shell {
             closed_projected: Vec::new(),
             roster: profile_roster::RosterState::default(),
             space_memory: spaces::SpaceMemory::default(),
+            folders: folders::FolderState::default(),
+            duplicates: None,
             app_link_sites: std::collections::HashMap::new(),
             popup_sites: std::collections::HashMap::new(),
             download_sites: std::collections::HashMap::new(),
@@ -1052,6 +1059,9 @@ impl Shell {
             }
             Command::Space(command) => {
                 let _ = self.operation_space(*command);
+            }
+            Command::Folder(command) => {
+                let _ = self.operation_folder(*command);
             }
             Command::SetWindowSize(size) => match self.windows.focused_mut() {
                 Some(win) => {
