@@ -26,6 +26,7 @@ const {
   beginSidebarResize,
   finishSidebarResize,
   cancelSidebarResize,
+  chooseWidth,
   expanded,
   effectiveWidth,
   expandBriefly,
@@ -39,6 +40,26 @@ const {
   sidebarMode,
   toggleMode,
 } = await import("../sidebar-mode.svelte");
+
+describe("a column shown for a moment", () => {
+  it("stays once it is chosen, by its name or by the toggle", () => {
+    for (const choose of [() => setMode("default"), toggleMode]) {
+      setMode("hidden");
+      const release = expandBriefly();
+      expect(sidebarMode()).toBe("default");
+      choose();
+      release();
+      expect(sidebarMode()).toBe("default");
+    }
+  });
+
+  it("goes back when nothing was chosen meanwhile", () => {
+    setMode("hidden");
+    expandBriefly()();
+    expect(sidebarMode()).toBe("hidden");
+    setMode("default");
+  });
+});
 
 describe("temporary full browser column", () => {
   it("holds hidden and tool layouts until every owner releases, without changing the chosen mode", () => {
@@ -154,11 +175,18 @@ describe("which width changes the page travels with", () => {
     toggleMode();
   });
 
-  it("reads a rail chosen before hiding existed as hidden", () => {
+  it("keeps the rail a person chose, and leaves the page its room", () => {
     // The store reports the last toggle's save first, as it would.
     adoptMode("default");
     adoptMode("compact");
-    expect(sidebarMode()).toBe("hidden");
+    expect(sidebarMode()).toBe("compact");
+    expect(last()).toEqual([COMPACT_WIDTH, false]);
+    expect(hidden()).toBe(false);
+    adoptMode("default");
+    // Later tests start from a column that is put away by hiding it.
+    setMode("hidden");
+    adoptMode("hidden");
+    setMode("default");
     adoptMode("default");
   });
 
@@ -270,5 +298,79 @@ describe("the stored preference catching up with a toggle", () => {
       false,
     );
     vi.useRealTimers();
+  });
+});
+
+describe("a person who keeps the rail", () => {
+  const widths = () => native.width.mock.calls.map(([width]) => width);
+
+  function onTheRail(test: () => void) {
+    setMode("compact");
+    adoptMode("compact");
+    try {
+      test();
+    } finally {
+      cancelSidebarResize();
+      setMode("hidden");
+      adoptMode("hidden");
+      setMode("default");
+      adoptMode("default");
+    }
+  }
+
+  it("goes between the rail and the full column with the toggle, never away", () => {
+    onTheRail(() => {
+      toggleMode();
+      expect(sidebarMode()).toBe("default");
+      toggleMode();
+      expect(sidebarMode()).toBe("compact");
+      expect(isHidden()).toBe(false);
+      expect(effectiveWidth()).toBe(COMPACT_WIDTH);
+    });
+  });
+
+  it("goes back to the rail after a small drag of its edge", () => {
+    onTheRail(() => {
+      beginSidebarResize();
+      native.width.mockClear();
+      finishSidebarResize(COMPACT_WIDTH + 12);
+      expect(sidebarMode()).toBe("compact");
+      // Native had put the edge where the drag ended.
+      expect(widths().at(-1)).toBe(COMPACT_WIDTH);
+    });
+  });
+
+  it("opens into the full column when its edge is dragged far enough", () => {
+    onTheRail(() => {
+      beginSidebarResize();
+      finishSidebarResize(SNAP_THRESHOLD + 60);
+      expect(sidebarMode()).toBe("default");
+      expect(expanded()).toBe(SNAP_THRESHOLD + 60);
+    });
+  });
+});
+
+describe("the width chosen in the settings", () => {
+  it("lands within the column's bounds and moves the page once", () => {
+    adoptMode("default");
+    for (const [asked, given] of [
+      [300, 300],
+      [20, MIN_EXPANDED_WIDTH],
+      [9000, MAX_EXPANDED_WIDTH],
+    ] as const) {
+      native.width.mockClear();
+      chooseWidth(asked);
+      expect(expanded()).toBe(given);
+      expect(native.width.mock.calls.map((call) => call.slice(0, 2))).toEqual([[given, false]]);
+    }
+  });
+
+  it("ignores what is not a width, and one it already has", () => {
+    const before = expanded();
+    native.width.mockClear();
+    chooseWidth(Number.NaN);
+    chooseWidth(before);
+    expect(expanded()).toBe(before);
+    expect(native.width).not.toHaveBeenCalled();
   });
 });
