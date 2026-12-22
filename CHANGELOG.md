@@ -58,6 +58,8 @@ Notable changes to Aven. The format follows
   it back, and a page just loaded is left alone for a moment before its
   picture is taken for the tab switcher.
 - A window with many tabs hands its list to the interface faster.
+- The first page to load no longer freezes the window for a moment: the ring
+  that turns around its icon was the cause, and is drawn like the icons now.
 
 ### Fixed
 
