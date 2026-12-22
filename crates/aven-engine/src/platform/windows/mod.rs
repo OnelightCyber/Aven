@@ -81,7 +81,9 @@ pub(crate) use apps::{external_app_name, open_external_app};
 mod page_memory;
 mod paint;
 mod refused_frames;
+mod scam_watch;
 pub(crate) use page_memory::{main_frame_id, sample_renderers};
+pub(crate) use scam_watch::ScamWatch;
 #[cfg(feature = "agentic-browser")]
 #[allow(dead_code)]
 mod semantic_screenshot;
