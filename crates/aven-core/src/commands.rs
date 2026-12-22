@@ -211,6 +211,7 @@ pub const REGISTRY: &[CommandSpec] = &[
         Group::Edit,
     ),
     command("page.readAloud", "Read Aloud", Keys::NONE, Group::Edit),
+    command("page.translate", "Translate Page", Keys::NONE, Group::Edit),
     command(
         "page.autofillPassword",
         "AutoFill Password…",
