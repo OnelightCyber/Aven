@@ -24,6 +24,12 @@
 </SettingsGroup>
 {#if IS_WINDOWS}<WindowsPrivacy />{/if}
 {#if IS_WINDOWS}
+  <SettingsGroup title={m.privacy_scam_guard_group()}>
+    <PreferenceSwitch id="privacy.scam-guard" preference="privacy.scam-guard" />
+    {#if preferences.value("privacy.scam-guard") !== "false"}
+      <SitesSetApart preference="privacy.scam-guard-except" />
+    {/if}
+  </SettingsGroup>
   <SettingsGroup title={m.privacy_cookie_banners_group()}>
     <PreferenceSwitch id="privacy.cookie-banners" preference="privacy.cookie-banners" />
     {#if preferences.value("privacy.cookie-banners") !== "false"}
