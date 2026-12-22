@@ -1118,6 +1118,16 @@ pub trait Engine {
     fn set_page_force_dark(&self, _id: ItemId, _on: bool) {}
     /// The sites whose consent banners are left for the person to answer.
     fn set_consent_exceptions(&self, _hosts: Vec<String>) {}
+    /// Whether pages are watched for keeping the person from leaving. Takes
+    /// effect on the views already open and on those made later.
+    fn set_scam_guard(&self, _on: bool) {}
+    /// The sites the person trusts, which are not watched for it.
+    fn set_scam_guard_exceptions(&self, _hosts: Vec<String>) {}
+    /// The person stays on a page that `EngineEvent::PageHolding` named: it
+    /// is left alone until they leave its site.
+    fn leave_page_alone(&self, _item: ItemId) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// How loud one tab plays, from 0 to 100. Kept for the tab: a view
     /// made again for it plays at the same level.
     fn set_tab_volume(&self, _id: ItemId, _percent: u8) {}
@@ -1844,6 +1854,13 @@ pub enum EngineEvent {
     PageResponsiveness {
         id: ItemId,
         responding: bool,
+    },
+    /// The page keeps the person from leaving, and has lost the screen and
+    /// its dialogs (`holding: true`), or another page took its place or it
+    /// was left alone.
+    PageHolding {
+        id: ItemId,
+        holding: bool,
     },
     /// The page started or stopped making sound, muted or not. Native state
     /// that page script cannot fake.
