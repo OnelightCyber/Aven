@@ -69,6 +69,9 @@
   --shadow-card: none;
 
   --newtab-image-dim: rgb(0 0 0 / 35%);
+
+  /* Over a page's picture, which has its own colors: the same on either. */
+  --screenshot-veil: rgb(0 0 0 / 50%);
   --color-border: rgb(255 255 255 / 0.07);
   --color-border-strong: rgb(255 255 255 / 0.13);
 
