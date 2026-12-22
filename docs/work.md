@@ -196,7 +196,9 @@ for page framing, references, citations, streams, policies, styles and steps.
 It owns no I/O, threads or async runtime.
 
 The service keeps a conversation per Space and binds effects to facts actually
-read. Committing page steps wait for the person.
+read. Committing page steps wait for the person, and so does closing tabs: the
+card lists the exact tabs in every mode, and one whose address changed while it
+waited stays open.
 Stop, disabling the assistant or closing its conversation must stop activity.
 Use the service's admission path for marks, styles and new tabs rather than
 calling the engine directly from a tool implementation.
