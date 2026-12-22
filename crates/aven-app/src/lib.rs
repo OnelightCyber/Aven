@@ -86,7 +86,7 @@ pub use api::AgentLifecycle;
 pub use api::{
     BrowserPage, ChromePresentation, ChromePresentationCallback, ChromePresentationDispatch,
     Command, ContentPolicyStatusQueryOutcome, EmitFn, PagePermissionPromptDecision,
-    PageRequestDecision, PresentationChrome, SharedBlocker, SharedChrome, SharedEngine,
+    PageRequestDecision, PageShot, PresentationChrome, SharedBlocker, SharedChrome, SharedEngine,
     SharedStore, ShellTerminalFailure, ShellTerminalFailureCallback, ShutdownOutcome, TabMetadata,
     WorkPaneTarget,
 };
