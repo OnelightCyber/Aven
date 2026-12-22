@@ -995,6 +995,15 @@ impl Shell {
             self.consent_refusal = value == "true";
             self.engine.set_consent_refusal(self.consent_refusal);
         }
+        if key == aven_core::scam_guard::TRUSTED_SETTING {
+            self.scam_trusted = aven_core::site_list::SiteList::parse(&value);
+            self.engine
+                .set_scam_guard_exceptions(self.scam_trusted.hosts().to_vec());
+        }
+        if key == aven_core::scam_guard::SETTING && self.scam_guard != (value == "true") {
+            self.scam_guard = value == "true";
+            self.engine.set_scam_guard(self.scam_guard);
+        }
         if self.network_limit.apply(&key, &value) {
             self.publish_network_limit();
         }
