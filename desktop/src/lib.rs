@@ -4778,7 +4778,7 @@ fn ui_info(caller: WebviewWindow) -> UiInfo {
 
 /// How long after the window shows before the page engine may start ahead
 /// of the first page: the launch animation is over by then.
-const ENGINE_READY_AFTER: std::time::Duration = std::time::Duration::from_millis(1800);
+const ENGINE_READY_AFTER: std::time::Duration = std::time::Duration::from_millis(2400);
 
 #[tauri::command]
 #[specta::specta]
