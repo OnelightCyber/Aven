@@ -29,6 +29,7 @@ mod operations;
 mod page_permissions;
 mod page_requests;
 mod page_source;
+mod page_tools;
 mod persistence;
 mod presentation;
 mod private;
@@ -1514,6 +1515,12 @@ impl Shell {
                 let _ = reply.send(self.task_rows());
             }
             Command::ReadAloud { action, reply } => self.read_aloud(action, reply),
+            Command::TakeScreenshot { area, reply } => self.take_screenshot(area, reply),
+            Command::ReaderMode {
+                action,
+                close,
+                reply,
+            } => self.reader_mode(action, close, reply),
             Command::SleepTab { id } => self.sleep_tab_now(id),
             Command::OpenBackgroundTab {
                 profile,
