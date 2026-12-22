@@ -37,7 +37,11 @@ pub mod profiles;
 pub mod proxy;
 /// The page in front read aloud by a voice installed on the PC.
 pub mod read_aloud;
+/// The article of the page in front, shown alone over the page.
+pub mod reader_mode;
 pub mod runtime_security;
+/// Pictures of the page in front: their bounds, parts and names.
+pub mod screenshot;
 pub mod search;
 pub mod session;
 pub mod site_list;
