@@ -82,6 +82,45 @@ fn leaving_a_tab_that_showed_nothing_else_closes_it() {
 }
 
 #[test]
+fn a_held_page_never_has_the_screen_until_the_person_stays() {
+    let (mut shell, engine, screen, id, _) = held();
+    let fills = |shell: &mut Shell| {
+        shell.handle(Command::Engine(EngineEvent::FullscreenChanged {
+            id,
+            active: true,
+        }));
+        shell.content_fullscreen() == Some(id)
+    };
+    let exits = || engine.fullscreen_exits.lock().unwrap().len();
+
+    assert!(!fills(&mut shell));
+    assert_eq!(exits(), 1);
+    // And again at the next click.
+    assert!(!fills(&mut shell));
+    assert_eq!(exits(), 2);
+    assert_eq!(request(&screen, id), card());
+
+    answer(&mut shell, id, PageRequestDecision::Dismiss);
+    holding(&mut shell, id, false);
+    assert!(fills(&mut shell));
+    assert_eq!(exits(), 2);
+}
+
+#[test]
+fn a_page_that_has_the_screen_loses_it_once_it_holds() {
+    let (mut shell, engine, _, id, _) = held();
+    holding(&mut shell, id, false);
+    shell.handle(Command::Engine(EngineEvent::FullscreenChanged {
+        id,
+        active: true,
+    }));
+    assert_eq!(shell.content_fullscreen(), Some(id));
+    holding(&mut shell, id, true);
+    assert_eq!(shell.content_fullscreen(), None);
+    assert_eq!(*engine.fullscreen_exits.lock().unwrap(), vec![id]);
+}
+
+#[test]
 fn staying_leaves_the_page_alone_and_keeps_nothing() {
     let (mut shell, engine, screen, id, store) = held();
     answer(&mut shell, id, PageRequestDecision::Dismiss);
