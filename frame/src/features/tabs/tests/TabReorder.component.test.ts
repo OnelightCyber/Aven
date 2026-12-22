@@ -13,6 +13,7 @@ import { sidebarTree } from "../lib/sidebar-model";
 const native = vi.hoisted(() => ({
   setEssential: vi.fn(async () => ({ accepted: true, operation_id: null })),
   split: vi.fn(async () => ({ accepted: true, operation_id: null })),
+  addTab: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -21,6 +22,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsBootstrap: async () => {},
     tabsSetEssential: native.setEssential,
     tabsSplit: native.split,
+    foldersAddTab: native.addTab,
     tabDragOver: async () => undefined,
     tabDrop: async () => ({ accepted: true, operation_id: null }),
   });
@@ -33,19 +35,22 @@ vi.mock("$domain/operations", () => ({
 afterEach(() => {
   tabs.dispose();
   native.setEssential.mockClear();
+  native.addTab.mockClear();
 });
 
 const open = ["a", "b", "c", "d"].map((id) => tabFixture({ id, title: `Tab ${id}` }));
 
-async function list(section: "today" | "pinned" = "today") {
+async function list(section: "today" | "pinned" = "today", folders?: SidebarNodeView[]) {
   await page.viewport(400, 400);
   await tabs.init();
-  const nodes: SidebarNodeView[] = open.map((tab) => ({
-    id: tab.id,
-    parent_id: null,
-    section,
-    kind: { type: "tab", tab_id: tab.id },
-  }));
+  const nodes: SidebarNodeView[] =
+    folders ??
+    open.map((tab) => ({
+      id: tab.id,
+      parent_id: null,
+      section,
+      kind: { type: "tab", tab_id: tab.id },
+    }));
   emitNativeEvent("itemsChanged", {
     projection_revision: revision(Date.now()),
     profile: null,
@@ -173,4 +178,134 @@ test("a tab carried out of its list shows a card with its title, and the far hal
   );
   await expect.poll(() => native.setEssential.mock.calls.length).toBe(2);
   expect(native.setEssential).toHaveBeenLastCalledWith("a", false, null);
+});
+
+const folderNode = (id: string, collapsed = false): SidebarNodeView => ({
+  id,
+  parent_id: null,
+  section: "today",
+  kind: { type: "folder", name: id, collapsed },
+});
+const inFolder = (id: string, parent_id: string | null = null): SidebarNodeView => ({
+  id,
+  parent_id,
+  section: "today",
+  kind: { type: "tab", tab_id: id },
+});
+
+/** Drags a row to a point `by` below the middle of another and lets go. */
+async function carry(
+  { row, screen }: Awaited<ReturnType<typeof list>>,
+  id: string,
+  to: string,
+  by: number,
+) {
+  const handle = row(id).querySelector<HTMLElement>(".tab-open")!;
+  const target = (
+    screen.container.querySelector(`[data-folder-id="${to}"]`) ?? row(to)
+  ).getBoundingClientRect();
+  // The press travels eight pixels before it is a drag; the row follows from there.
+  const point = { x: target.left + 20, y: target.top + target.height / 2 + by + 8 };
+  const { init } = drag(handle, point);
+  await frame();
+  const shown = {
+    into: screen.container.querySelector<HTMLElement>("[data-drop-into]")?.dataset.folderId ?? null,
+    nest: row(id).style.getPropertyValue("--nest-shift"),
+  };
+  handle.dispatchEvent(
+    new PointerEvent("pointerup", { ...init, clientX: point.x, clientY: point.y }),
+  );
+  await frame();
+  return shown;
+}
+
+test("a tab let go between a folder's tabs goes into the folder there", async () => {
+  // f holds b and c; a stands before it and d after it.
+  const shown = await list("today", [
+    inFolder("a"),
+    folderNode("f"),
+    inFolder("b", "f"),
+    inFolder("c", "f"),
+    inFolder("d"),
+  ]);
+  const { nest } = await carry(shown, "a", "b", 6);
+  expect(nest).toBe("13px");
+  await expect.poll(() => native.addTab.mock.calls).toEqual([["a", "f", "c"]]);
+  expect(native.setEssential).not.toHaveBeenCalled();
+});
+
+test("past a folder's last tab, the near half of the slot is its end and the far half is after it", async () => {
+  const nodes = [
+    folderNode("f"),
+    inFolder("a", "f"),
+    inFolder("b", "f"),
+    inFolder("c"),
+    inFolder("d"),
+  ];
+  const near = await carry(await list("today", nodes), "d", "c", -10);
+  expect(near.nest).toBe("13px");
+  await expect.poll(() => native.addTab.mock.calls).toEqual([["d", "f", null]]);
+  expect(native.setEssential).not.toHaveBeenCalled();
+});
+
+test("a folder's last tab is let out below it without passing another row", async () => {
+  const nodes = [
+    folderNode("f"),
+    inFolder("a", "f"),
+    inFolder("b", "f"),
+    inFolder("c"),
+    inFolder("d"),
+  ];
+  const { nest } = await carry(await list("today", nodes), "b", "b", 14);
+  expect(nest).toBe("-13px");
+  await expect.poll(() => native.setEssential.mock.calls).toEqual([["b", false, "c"]]);
+  expect(native.addTab).not.toHaveBeenCalled();
+});
+
+test("the middle of a folded folder takes the tab in, and past it is past the folder", async () => {
+  const nodes = [
+    inFolder("a"),
+    folderNode("f", true),
+    inFolder("b", "f"),
+    inFolder("c"),
+    inFolder("d"),
+  ];
+  const shown = await list("today", nodes);
+  expect((await carry(shown, "d", "f", 0)).into).toBe("f");
+  await expect.poll(() => native.addTab.mock.calls).toEqual([["d", "f", null]]);
+  await expect.poll(() => shown.screen.container.querySelector("[data-drop-into]")).toBeNull();
+});
+
+test("a tab goes before a folder as before any other row", async () => {
+  const nodes = [inFolder("a"), folderNode("f", true), inFolder("b", "f"), inFolder("c")];
+  const { into } = await carry(await list("today", [...nodes, inFolder("d")]), "c", "a", 14);
+  expect(into).toBeNull();
+  await expect.poll(() => native.setEssential.mock.calls).toEqual([["c", false, "f"]]);
+});
+
+test("a folder's only tab let go where it was stays in it", async () => {
+  const nodes = [folderNode("f"), inFolder("a", "f"), inFolder("b"), inFolder("c"), inFolder("d")];
+  await carry(await list("today", nodes), "a", "a", 3);
+  expect(native.addTab).not.toHaveBeenCalled();
+  expect(native.setEssential).not.toHaveBeenCalled();
+});
+
+test("a pinned tab dropped on a folder of the list goes into it, on a row of it before that one", async () => {
+  const pinned = open.map((tab): SidebarNodeView => ({
+    ...inFolder(tab.id, tab.id === "c" || tab.id === "d" ? "f" : null),
+    section: "pinned",
+  }));
+  const nodes = [
+    ...pinned.slice(0, 2),
+    { ...folderNode("f"), section: "pinned" as const },
+    ...pinned.slice(2),
+  ];
+  const shown = await list("pinned", nodes);
+  await carry(shown, "a", "f", 0);
+  await expect.poll(() => native.addTab.mock.calls).toEqual([["a", "f", null]]);
+  await carry(shown, "a", "c", -8);
+  await expect.poll(() => native.addTab.mock.lastCall).toEqual(["a", "f", "c"]);
+  await carry(shown, "a", "d", 8);
+  await expect.poll(() => native.addTab.mock.lastCall).toEqual(["a", "f", null]);
+  expect(native.setEssential).not.toHaveBeenCalled();
 });
