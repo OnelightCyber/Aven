@@ -141,6 +141,12 @@ impl Shell {
         Some((id, address))
     }
 
+    /// Tells the engine whether pages are watched for anything to offer.
+    pub(super) fn publish_form_offers(&self) {
+        self.engine
+            .set_form_offers(self.offers_passwords, self.offers_addresses);
+    }
+
     /// Fills a sign-in from the vault into the page in front, when that
     /// page is the encrypted site it was saved for. Anywhere else nothing
     /// is sent and the answer is no.
