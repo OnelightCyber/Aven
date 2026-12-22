@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { searchSections } from "../lib/settings-model";
+import { searchSections } from "../lib/settings-search";
 
 describe("settings discovery", () => {
   it("finds nested preferences by their localized vocabulary", () => {
@@ -15,7 +15,8 @@ describe("settings discovery", () => {
 });
 
 it("finds the agent destinations without exposing unimplemented controls", async () => {
-  const { searchSettings, searchSections, sections } = await import("../lib/settings-model");
+  const { sections } = await import("../lib/settings-model");
+  const { searchSettings, searchSections } = await import("../lib/settings-search");
   expect(sections.some((section) => String(section.id) === "plugins")).toBe(false);
   expect(searchSections("models").some((section) => section.id === "ai")).toBe(true);
   expect(searchSections("site access").some((section) => section.id === "sites")).toBe(true);
@@ -34,7 +35,8 @@ it("finds the agent destinations without exposing unimplemented controls", async
 // Aven runs no account server: the page keeps its deep-link id, outside the
 // groups, and is offered nowhere.
 it("keeps Account outside the groups and offers it nowhere", async () => {
-  const { groups, sections, shownSections, searchSettings } = await import("../lib/settings-model");
+  const { groups, sections, shownSections } = await import("../lib/settings-model");
+  const { searchSettings } = await import("../lib/settings-search");
   const account = sections.find((section) => String(section.id) === "account");
   expect(account).toBeDefined();
   expect(groups.some((group) => String(group.id) === account!.group)).toBe(false);
@@ -65,7 +67,7 @@ it("groups sections as Browser, Work and App with stable ids", async () => {
 });
 
 it("finds every real tab option", async () => {
-  const { searchSettings } = await import("../lib/settings-model");
+  const { searchSettings } = await import("../lib/settings-search");
   for (const [query, target] of [
     ["archive", "tabs.archive"],
     ["other apps", "tabs.external"],
@@ -77,7 +79,7 @@ it("finds every real tab option", async () => {
 });
 
 it("finds the page zoom options", async () => {
-  const { searchSettings } = await import("../lib/settings-model");
+  const { searchSettings } = await import("../lib/settings-search");
   for (const [query, target] of [
     ["default zoom", "appearance.zoom"],
     ["zoom levels", "appearance.zoom-levels"],
@@ -99,7 +101,8 @@ it("takes each feature's pages out of navigation and search while its switch is 
       },
     };
   });
-  const { shownSections, searchSettings, searchSections } = await import("../lib/settings-model");
+  const { shownSections } = await import("../lib/settings-model");
+  const { searchSettings, searchSections } = await import("../lib/settings-search");
   const shown = () => shownSections().map((section) => section.id);
   expect(shown()).toEqual(expect.arrayContaining(["work", "ai", "focus", "features"]));
   off.add("ai");
@@ -121,7 +124,7 @@ it("offers SmartScreen search results only on Windows", async () => {
   for (const windows of [false, true]) {
     vi.resetModules();
     vi.doMock("$shared/platform", () => ({ IS_WINDOWS: windows, IS_MAC: !windows }));
-    const model = await import("../lib/settings-model");
+    const model = await import("../lib/settings-search");
     expect(
       model.searchSettings("SmartScreen").some((field) => field.target === "privacy.smartscreen"),
     ).toBe(windows);
