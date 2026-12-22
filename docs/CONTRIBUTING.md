@@ -68,6 +68,14 @@ file by hand: change the Rust side and commit what the run produces. Message
 texts live in `frame/messages/*.json`; `pnpm --dir frame run i18n` regenerates
 the code that reads them.
 
+The assistant's and Work's own tests are compiled only with the features the
+desktop turns on; a plain `cargo test -p aven-work-composition` finds no test
+and passes:
+
+```sh
+cargo test --locked -p aven-work-composition --features aven-work-composition/durable-runtime -p aven-agentic --lib
+```
+
 A few interface tests are bound to a five-second limit and can fail on a busy
 machine. Run the file alone before deciding it is a real failure.
 
