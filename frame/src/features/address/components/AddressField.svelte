@@ -23,6 +23,7 @@
   import { preferences } from "$domain/preferences";
   import * as find from "../lib/find.svelte";
   import { flushSync, untrack, type Snippet } from "svelte";
+  import { expandBriefly } from "$session/sidebar-mode.svelte";
   import { duration, easing, reducedMotion } from "$shared/lib/motion";
   import {
     addressSecurity,
@@ -276,6 +277,14 @@
 
   let pageRequest = $derived(tabs.activeTab()?.page_request ?? null);
   let pageRequestSerial = $derived(tabs.activeTab()?.page_request_serial ?? 0);
+
+  // A page that keeps the person from leaving is answered on its card: the
+  // full column shows for as long as the card is up, whatever shape it has.
+  let holding = $derived(pageRequest?.kind === "holding");
+  $effect(() => {
+    // Untracked: the hold reads and writes the column's own state.
+    if (holding) return untrack(() => expandBriefly({ fullColumn: true }));
+  });
 
   // What appears only on demand is fetched the first time it is wanted, not
   // at startup; a failed fetch is tried again at the next request.
