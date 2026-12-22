@@ -1,6 +1,7 @@
 //! Main-thread native download coordinator. Native operations own transport;
 //! the Store owns durable metadata; bounded workers own blocking filesystem IO.
 
+mod game;
 mod lifecycle;
 #[cfg(target_os = "macos")]
 #[path = "downloads/platform_macos.rs"]
@@ -179,6 +180,12 @@ struct Transfer {
     /// A pause the person asked for is in flight; the native stop that
     /// follows is theirs, not a failure.
     user_pausing: bool,
+    /// Where it stands with game mode.
+    #[cfg(target_os = "windows")]
+    game: game::ForGame,
+    /// It comes from a web server, not from the page's own memory.
+    #[cfg(target_os = "windows")]
+    fetched: bool,
     /// The name an extension asked for, in place of the server's.
     #[cfg(target_os = "macos")]
     name: Option<String>,
@@ -258,6 +265,9 @@ pub(crate) struct Downloads {
     directory_panels: RefCell<HashMap<u64, (DirectoryPanel, DialogLease)>>,
     #[cfg(target_os = "windows")]
     retained_views: RefCell<Vec<super::ObservedView>>,
+    /// A game is in front and what can wait does.
+    #[cfg(target_os = "windows")]
+    game_hold: Cell<bool>,
     /// Hears every change the shell hears, on this thread.
     watch: RefCell<Option<Watch>>,
     #[cfg(target_os = "macos")]
@@ -345,6 +355,8 @@ impl Downloads {
             directory_panels: RefCell::new(HashMap::new()),
             #[cfg(target_os = "windows")]
             retained_views: RefCell::new(Vec::new()),
+            #[cfg(target_os = "windows")]
+            game_hold: Cell::new(false),
             watch: RefCell::new(None),
             #[cfg(target_os = "macos")]
             extension_admission: Cell::new(false),
@@ -531,18 +543,32 @@ impl Downloads {
         let profile = {
             let mut active = self.active.borrow_mut();
             let Some(transfer) = active.get_mut(&id).filter(|transfer| {
-                transfer.record.state == DownloadState::Receiving
-                    && !transfer.cancelling
+                // A server may also give up on a download that is paused.
+                matches!(
+                    transfer.record.state,
+                    DownloadState::Receiving | DownloadState::Paused
+                ) && !transfer.cancelling
                     && !transfer.persisting_terminal
                     && transfer.destination.is_some()
-                    && retry_source_alive(&transfer.native.permit)
+                    && transfer.may_continue()
             }) else {
                 return false;
             };
+            let waited = transfer.record.state == DownloadState::Paused
+                && transfer.deadline.phase == DecisionPhase::UserPaused;
+            let (game, error) = transfer.game.interrupted(error);
+            transfer.game = game;
             transfer.record.state = DownloadState::Paused;
-            transfer.record.error = Some(error);
-            transfer.deadline =
-                DecisionDeadline::new(DecisionPhase::ResumableInterruption, Instant::now());
+            transfer.record.error = error;
+            // One that Aven or the person paused waits as long as it takes.
+            transfer.deadline = DecisionDeadline::new(
+                if waited || game != game::ForGame::Free {
+                    DecisionPhase::UserPaused
+                } else {
+                    DecisionPhase::ResumableInterruption
+                },
+                Instant::now(),
+            );
             transfer.record.revision += 1;
             transfer.partition.profile()
         };
@@ -729,7 +755,13 @@ impl Downloads {
                 continue;
             };
             if let Some(transfer) = self.active.borrow_mut().get_mut(&id) {
+                #[cfg(target_os = "windows")]
+                let before = transfer.record.received;
                 if !transfer.cancelling && transfer.record.update_progress(received, total) {
+                    #[cfg(target_os = "windows")]
+                    if received > before {
+                        transfer.game = transfer.game.receiving();
+                    }
                     changed.push(transfer.partition.profile());
                 }
             }
@@ -807,6 +839,8 @@ impl Downloads {
         for profile in changed {
             self.changed(profile);
         }
+        #[cfg(target_os = "windows")]
+        self.resume_after_game();
         #[cfg(target_os = "windows")]
         self.release_retained_views();
         if self.work.get() == 0 {
