@@ -172,6 +172,7 @@ impl DownloadRecord {
             total: self.total.map(|value| value.to_string()),
             error: self.error,
             insecure: self.insecure,
+            held_for_game: false,
         }
     }
 }
@@ -192,6 +193,9 @@ pub struct DownloadView {
     pub error: Option<DownloadError>,
     /// The file came over a connection that is not encrypted.
     pub insecure: bool,
+    /// Paused by game mode, which resumes it after the game.
+    #[serde(default)]
+    pub held_for_game: bool,
 }
 
 /// The default saves straight to the system Downloads folder, as other
