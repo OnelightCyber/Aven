@@ -17,7 +17,43 @@ vi.mock("$shared/ipc/bindings", async () => {
     sidebarSetHidden: async () => {},
     sidebarPeek: async () => {},
     sidebarSetWidth: async () => {},
+    settingSet: async () => ({ operation_id: null, accepted: true }),
+    settingGet: async () => null,
   });
+});
+
+test("dragged past the edge, the column goes to the shape last chosen", async () => {
+  const drag = (handle: HTMLElement, from: number, to: number) => {
+    const at = (type: string, clientX: number) =>
+      handle.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          button: 0,
+          clientX,
+          isPrimary: true,
+          pointerId: 1,
+        }),
+      );
+    // No real pointer is down, so there is none to capture.
+    handle.setPointerCapture = () => {};
+    at("pointerdown", from);
+    at("pointermove", to);
+    at("pointerup", to);
+  };
+  // Native has not taken the edge over, so the handle does the dragging.
+  native.resize.mockImplementation(async () => false);
+  sidebar.setMode("default");
+  const screen = await render(SidebarResizeHandle, { width: 240 });
+  const handle = () => screen.getByRole("separator").element() as HTMLElement;
+  drag(handle(), 240, 40);
+  await expect.poll(sidebar.sidebarMode).toBe("hidden");
+  sidebar.setMode("compact");
+  sidebar.setMode("default");
+  await screen.rerender({ width: 240 });
+  drag(handle(), 240, 40);
+  await expect.poll(sidebar.sidebarMode).toBe("compact");
+  sidebar.setMode("default");
+  native.resize.mockImplementation(async (_width, enabled) => enabled);
 });
 
 test("leaving for a tool switches the native guide off at the newest revision", async () => {
