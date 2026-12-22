@@ -580,6 +580,18 @@ export const commands = {
 	spacesMoveTab: (tab: string, space: string) => __TAURI_INVOKE<OperationAdmission>("spaces_move_tab", { tab, space }),
 	/**  The switcher at rail width, where the column has no room for its own. */
 	spacesMenuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("spaces_menu_popup", { x, y }),
+	/**  Puts a tab in a new folder that takes its place in the list. */
+	foldersCreate: (tab: string, name: string) => __TAURI_INVOKE<OperationAdmission>("folders_create", { tab, name }),
+	foldersRename: (id: string, name: string) => __TAURI_INVOKE<OperationAdmission>("folders_rename", { id, name }),
+	/**  Folds a folder's tabs away, or shows them again. */
+	foldersSetCollapsed: (id: string, collapsed: boolean) => __TAURI_INVOKE<OperationAdmission>("folders_set_collapsed", { id, collapsed }),
+	/**  Puts a tab into a folder, before one of the folder's tabs or last. */
+	foldersAddTab: (tab: string, folder: string, before: string | null) => __TAURI_INVOKE<OperationAdmission>("folders_add_tab", { tab, folder, before }),
+	/**  Moves a folder one row up or down. */
+	foldersStep: (id: string, down: boolean) => __TAURI_INVOKE<OperationAdmission>("folders_step", { id, down }),
+	/**  Deletes a folder. Its tabs stay in its place unless `close_tabs`. */
+	foldersDelete: (id: string, closeTabs: boolean) => __TAURI_INVOKE<OperationAdmission>("folders_delete", { id, closeTabs }),
+	folderMenuPopup: (x: number | null, y: number | null, context: FolderMenuContext) => __TAURI_INVOKE<boolean>("folder_menu_popup", { x, y, context }),
 	operationStatus: (operationId: string) => __TAURI_INVOKE<OperationStatus>("operation_status", { operationId }),
 	operationsReconcile: () => __TAURI_INVOKE<OperationDisposition[]>("operations_reconcile"),
 	operationAcknowledge: (operationId: string) => __TAURI_INVOKE<boolean>("operation_acknowledge", { operationId }),
@@ -1840,6 +1852,17 @@ export type FocusView = {
 	focused: number,
 	/**  Sites let through for a moment. */
 	allowed: string[],
+};
+
+/**  What the folder menu can offer for the folder it opens on. */
+export type FolderMenuContext = {
+	collapsed: boolean,
+	/**  It has a row before it to move past. */
+	up: boolean,
+	/**  It has a row after it to move past. */
+	down: boolean,
+	/**  It holds no tab to close. */
+	empty: boolean,
 };
 
 export type HapticKind = "align" | "level";
@@ -3538,7 +3561,9 @@ export type SidebarMenuExtension = {
  *  into [`ItemsState::tabs`]. The node id and tab id intentionally match, but
  *  the explicit reference keeps consumers from inferring that invariant.
  */
-export type SidebarNodeKindView = { type: "folder"; name: string } | { type: "tab"; tab_id: string };
+export type SidebarNodeKindView = { type: "folder"; name: string;
+/**  Its tabs are folded away, but for the one in front. */
+collapsed: boolean } | { type: "tab"; tab_id: string };
 
 /**
  *  One pre-order entry in the focused sidebar tree. Parents always precede
@@ -3787,6 +3812,20 @@ export type TabMenuContext = {
 	 *  in-use indicator.
 	 */
 	media_only: boolean,
+	/**  It is a page among the open or pinned tabs, which folders hold. */
+	can_folder: boolean,
+	/**  It is in a folder it can be taken out of. */
+	in_folder: boolean,
+	/**  The other folders beside it. */
+	folders: TabMenuFolder[],
+	/**  Another tab of the space shows the same address as one of the open. */
+	duplicates: boolean,
+};
+
+/**  A folder a tab could go to, as the sidebar shows it. */
+export type TabMenuFolder = {
+	id: string,
+	name: string,
 };
 
 export type TabSwitcherAction = { type: "step"; reverse: boolean } | { type: "select"; index: number } | { type: "commit" } | { type: "cancel" } | { type: "close" } |
