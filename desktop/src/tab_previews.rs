@@ -28,9 +28,13 @@ fn request_key(
 }
 
 fn response(bytes: Option<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    picture(bytes, "image/jpeg")
+}
+
+fn picture(bytes: Option<Vec<u8>>, kind: &'static str) -> tauri::http::Response<Vec<u8>> {
     tauri::http::Response::builder()
         .status(if bytes.is_some() { 200 } else { 404 })
-        .header("Content-Type", "image/jpeg")
+        .header("Content-Type", kind)
         .header("Cache-Control", "no-store")
         .header("X-Content-Type-Options", "nosniff")
         .header("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -43,6 +47,17 @@ pub(crate) fn serve(
     request: tauri::http::Request<Vec<u8>>,
     responder: tauri::UriSchemeResponder,
 ) {
+    // The picture of a page the person is choosing a part of.
+    if let Some(shot) = crate::screenshot::requested(
+        context.webview_label(),
+        request.method(),
+        request.uri().path(),
+    ) {
+        tauri::async_runtime::spawn_blocking(move || {
+            responder.respond(picture(Some(shot.picture.png.clone()), "image/png"));
+        });
+        return;
+    }
     let Some((window, tab, revision)) = request_key(
         context.webview_label(),
         request.method(),
@@ -97,6 +112,10 @@ mod tests {
         assert!(request_key("panel", &tauri::http::Method::POST, &path, Some("v=3")).is_none());
         assert!(request_key("panel", &tauri::http::Method::GET, "/../2", Some("v=3")).is_none());
         assert_eq!(response(None).status(), 404);
+        assert_eq!(
+            picture(Some(vec![1]), "image/png").headers()["Content-Type"],
+            "image/png"
+        );
         assert_eq!(
             response(Some(vec![1])).headers()["Cache-Control"],
             "no-store"
