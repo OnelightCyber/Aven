@@ -1,6 +1,5 @@
 <script lang="ts">
   import * as tabDrag from "$session/tab-drag.svelte";
-  import { SvelteSet } from "svelte/reactivity";
   import type { SidebarSectionView, TabView } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
@@ -56,8 +55,7 @@
   } = $props();
 
   let displayUnits = $derived(sidebarDisplayUnits(section, entries, tabs.splitGroup()));
-  const folded = new SvelteSet<string>();
-  let hiddenUnits = $derived(collapsedSidebarUnits(displayUnits, folded, tabs.activeId()));
+  let hiddenUnits = $derived(collapsedSidebarUnits(displayUnits, tabs.activeId()));
 
   const selectable = $derived(selection !== undefined && variant === "list" && !splitting);
   const selectedIds = $derived(selectable ? (selection?.value.ids ?? []) : []);
@@ -109,25 +107,32 @@
     // Only open tabs reorder in place; native places anything dropped in
     // this list among them.
     reorder: () => (variant === "list" && section === "today" ? { essential: false } : null),
-    drop: ({ id, x, y, over, before, page }) => {
+    drop: ({ id, x, y, over, folder, before, page }) => {
       // A split's tabs share one row, so they never reorder in place; let go
       // anywhere in the sidebar and the tab leaves its split for there.
       // A tab that cannot be kept goes back where it was.
       if (over?.closest("[data-essentials-drop]") && !tabDrag.keepable(id)) return;
       if (tabs.inSplit(id) && over?.closest("[data-essentials-drop], [data-tabs-drop]")) {
         const essential = !!over.closest("[data-essentials-drop]");
-        void tabDrag.leaveSplit(id, essential || before ? { essential, before } : null);
+        void tabDrag.leaveSplit(
+          id,
+          essential || folder || before ? { essential, folder, before } : null,
+        );
         return;
       }
       if (over?.closest("[data-essentials-drop]")) {
-        void tabDrag.move(id, true, before);
+        void tabDrag.move(id, { essential: true, folder: null, before });
         return;
       }
       // Dropped among the open tabs from anywhere else: it joins them there.
       // Dropping onto a row does not pair the two; that is Split View's job,
       // from the menu or by dropping onto the page.
-      if (over?.closest("[data-tabs-drop]") && section !== "today") {
-        void tabDrag.move(id, false, before);
+      // Among the open tabs' own rows only a folder of the other list is new.
+      if (
+        over?.closest("[data-tabs-drop]") &&
+        (section !== "today" || (folder !== null && !list?.contains(over)))
+      ) {
+        void tabDrag.move(id, { essential: false, folder, before });
         return;
       }
       if (page) tabs.dropTab(id, x, y);
@@ -168,11 +173,6 @@
     untrack(() => motion.play(list));
   });
 
-  function toggleFolder(key: string) {
-    if (folded.has(key)) folded.delete(key);
-    else folded.add(key);
-  }
-
   function handleContextMenu(event: MouseEvent, tab: TabView) {
     // A DOM menu cannot reach past the chrome WebView, so the tab menu is a
     // real native popup owned by Rust.
@@ -195,16 +195,9 @@
     onSelect(id);
   }
 
-  // A folded folder still shows as open while one of its own rows is shown;
-  // only its subtree is looked at, which ends at the next row as shallow.
-  function showsChild(position: number, depth: number): boolean {
-    for (let next = position + 1; next < displayUnits.length; next++) {
-      const child = displayUnits[next]!;
-      if (child.depth <= depth) return false;
-      if (!hiddenUnits.has(child.key)) return true;
-    }
-    return false;
-  }
+  const held = (folder: string) =>
+    entries.filter((entry) => entry.kind === "tab" && entry.node.parent_id === folder).length;
+  const roots = $derived(displayUnits.filter((unit) => unit.depth === 0));
 </script>
 
 <!--
@@ -233,13 +226,16 @@
       {#if unit.kind === "folder"}
         <FolderRow
           motionKey={unit.key}
-          expanded={!folded.has(unit.key) || showsChild(index, unit.depth)}
-          ontoggle={() => toggleFolder(unit.key)}
+          id={unit.node.id}
           name={unit.node.kind.name}
+          collapsed={unit.node.kind.collapsed}
+          count={held(unit.node.id)}
+          first={roots[0] === unit}
+          last={roots.at(-1) === unit}
           depth={unit.depth}
           class={[
             variant === "essentials" ? "col-span-full" : "",
-            hiddenUnits.has(unit.key) ? "hidden" : "",
+            hiddenUnits.has(unit.key) ? "folded-away" : "",
           ].join(" ")}
         />
       {:else if unit.kind === "split"}
@@ -250,9 +246,11 @@
           {selectedIds}
           {splitting}
           closable={section === "today"}
+          depth={unit.depth}
+          folder={unit.tabs[0]?.node.parent_id}
           class={[
             variant === "essentials" ? "col-span-full" : "",
-            hiddenUnits.has(unit.key) ? "hidden" : "",
+            hiddenUnits.has(unit.key) ? "folded-away" : "",
           ].join(" ")}
           onSelect={select}
           onClose={tabs.close}
@@ -282,10 +280,11 @@
           selected={selectedIds.includes(unit.tab.id)}
           multiSelecting={selectedIds.length >= 2}
           depth={unit.depth}
+          folder={unit.node.parent_id}
           closable={section === "today" && !tabs.loneNewTab(unit.tab.id)}
           class={[
             variant === "essentials" ? "col-span-full" : "",
-            hiddenUnits.has(unit.key) ? "hidden" : "",
+            hiddenUnits.has(unit.key) ? "folded-away" : "",
           ].join(" ")}
           splitCandidate={splitting && unit.tab.id !== tabs.activeId()}
           onSelect={select}
@@ -342,6 +341,12 @@
 
   .dock-stack > :global(li) {
     flex: 0 0 calc((100% - (var(--dock-columns) - 1) * var(--dock-gap)) / var(--dock-columns));
+  }
+
+  /* What a folded folder holds stays in the list, where native looks for
+     tabs, but is not shown, whatever display its row has. */
+  .tab-list > ul > :global(.folded-away) {
+    display: none;
   }
 
   /* One pixel between rows read as a stack of stripes rather than a list. */
