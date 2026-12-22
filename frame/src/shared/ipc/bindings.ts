@@ -1667,6 +1667,8 @@ export type DownloadView = {
 	error: DownloadError | null,
 	/**  The file came over a connection that is not encrypted. */
 	insecure: boolean,
+	/**  Paused by game mode, which resumes it after the game. */
+	held_for_game?: boolean,
 };
 
 export type DownloadsChanged = {
