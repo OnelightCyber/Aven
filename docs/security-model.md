@@ -347,6 +347,30 @@ JavaScript history/window calls. Native URL/history observers are mandatory on a
 platforms. They deduplicate bounded state and close the view if an engine source escapes
 the URL policy, so chrome never presents a pre-navigation URL over a forbidden document.
 
+**Pictures of a page and reader mode.** Both act on the page in front, only when the
+person asks from Aven's own controls; neither is reachable from a page or an agent. A
+picture is taken by the browser (`Page.captureScreenshot`), at the page's real size
+and at most 16,384 pixels a side, 40 million pixels and 64 MB; a taller page is cut
+there and the person is told. It is refused when the page went elsewhere meanwhile.
+The host keeps one picture at a time, in memory, and shows it to the main interface
+alone, over the preview scheme with `no-store`. The interface answers with a
+rectangle: cropping, encoding, the clipboard and the file are the host's, from the
+bytes it kept. A file is named after the site and the time, never the address, goes to
+the download folder and never over another. A picture copied from a private window
+stays out of the clipboard's history and of the cloud clipboard.
+
+Reader mode never brings page content into the interface. It runs in the page, in a
+world of its own that the page's scripts can neither read nor replace, and shows the
+article in a closed shadow root over the page. Mozilla Readability
+(`vendor/readability`) looks for the article in a copy of the document that has no
+window, so nothing in the copy loads or runs. What it finds is data: every element
+shown is made again from an allow list of elements and attributes, links are `http(s)`
+only, pictures `http(s)` or `data:image`, and no markup is ever parsed. A page past
+30,000 elements or 4 million characters is refused, the search has a time limit, and
+the evaluation itself is ended after four seconds. The page is left as it was: the
+reader adds one element and takes it away again. Reading aloud then reads the article
+the reader shows.
+
 **Permissions and downloads.** Permissions routed through Wry's permission
 callback are denied in every agent, Work, extension and privileged view. Display
 capture uses separate native paths: ordinary human OS-picker consent is not a
