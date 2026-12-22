@@ -67,6 +67,7 @@ pub use work::{
 
 mod about;
 mod account;
+mod addresses;
 mod agent_consent;
 #[cfg(feature = "adblock-qa")]
 mod blocker_bench;
@@ -114,7 +115,9 @@ mod notes;
 mod onboarding_host;
 mod overlay;
 mod page_assist;
+mod page_offers;
 mod page_source;
+mod page_translate;
 #[cfg(target_os = "macos")]
 mod panel;
 mod platform;
@@ -1854,6 +1857,15 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             private_clipboard::clipboard_copy_private,
             tab_volume_set,
             vault::vault_generate,
+            vault::vault_never_list,
+            vault::vault_never_remove,
+            addresses::addresses_list,
+            addresses::address_save,
+            addresses::address_delete,
+            page_offers::page_offers,
+            page_offers::page_offer_answer,
+            page_translate::page_translations,
+            page_translate::page_translate,
             vault::vault_import,
             task_manager::task_manager_snapshot,
             task_manager::task_manager_sleep,
@@ -4200,6 +4212,7 @@ fn execute_command_or(
         "note.new"
             | "page.copyLink"
             | "page.readAloud"
+            | "page.translate"
             | "find.show"
             | "find.next"
             | "find.previous"
@@ -6688,6 +6701,7 @@ fn build_chrome_menu(
     let bookmark = item("bookmark.add", page)?;
     let copy_link = item("page.copyLink", page)?;
     let read_aloud = item("page.readAloud", page)?;
+    let translate = item("page.translate", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -6702,6 +6716,7 @@ fn build_chrome_menu(
         &bookmark,
         &copy_link,
         &read_aloud,
+        &translate,
         &second,
         &split,
         &compact,
@@ -7964,6 +7979,7 @@ pub fn run() {
             }
             #[cfg(feature = "work-product")]
             page_assist::install(app.handle(), engine.clone(), store.clone());
+            page_offers::start(app.handle(), engine.clone());
             notes::install(app.handle(), &data_dir, store.clone(), &shell);
             external_links::adopt(app.handle());
             #[cfg(feature = "work-product")]
