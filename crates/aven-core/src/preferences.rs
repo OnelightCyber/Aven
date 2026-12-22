@@ -106,6 +106,8 @@ pub const KEYS: &[&str] = &[
     "privacy.streamer-mode",
     "privacy.streamer-auto",
     "privacy.cookie-banners-except",
+    crate::scam_guard::SETTING,
+    crate::scam_guard::TRUSTED_SETTING,
     crate::clean_links::SETTING,
     crate::setups::SETTING,
 ];
@@ -239,9 +241,9 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "search.shortcuts" => crate::search::ShortcutRegistry::from_setting(value).is_some(),
         "search.custom-url" => value.is_empty() || crate::search::valid_template(value),
         "search.engine" => crate::search::SearchEngine::from_id(value).is_some(),
-        "ui.force-dark-except" | "privacy.cookie-banners-except" => {
-            crate::site_list::SiteList::allowed(value)
-        }
+        "ui.force-dark-except"
+        | "privacy.cookie-banners-except"
+        | crate::scam_guard::TRUSTED_SETTING => crate::site_list::SiteList::allowed(value),
         "appearance" => matches!(value, "system" | "light" | "dark"),
         "sidebar.mode" => matches!(value, "default" | "compact" | "hidden"),
         "sidebar.width" => value
@@ -419,6 +421,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "privacy.clean-links"
         | PASSWORDS_OFFER
         | ADDRESSES_OFFER
+        | crate::scam_guard::SETTING
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }
@@ -516,6 +519,23 @@ mod tests {
             .join("\n");
         assert!(!value_allowed("performance.exceptions", &oversized));
     }
+    #[test]
+    fn the_scam_guard_is_a_switch_and_a_list_of_sites() {
+        use crate::scam_guard::{SETTING, TRUSTED_SETTING};
+        for value in ["true", "false"] {
+            assert!(value_allowed(SETTING, value));
+        }
+        for value in ["", "off", "TRUE"] {
+            assert!(!value_allowed(SETTING, value), "{value}");
+        }
+        for value in ["", "work.example", "a.example\nwork.example"] {
+            assert!(value_allowed(TRUSTED_SETTING, value), "{value}");
+        }
+        for value in ["https://work.example/", "work.example/path", "*"] {
+            assert!(!value_allowed(TRUSTED_SETTING, value), "{value}");
+        }
+    }
+
     #[test]
     fn focus_settings_hold_normalized_sites_and_bounded_numbers() {
         assert!(value_allowed("focus.blocked", ""));
