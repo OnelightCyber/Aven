@@ -408,6 +408,20 @@ export const fields = {
     description: m.pref_search_engines_help,
     initial: "",
   },
+  "passwords.offer": {
+    section: "vault",
+    windowsOnly: true,
+    label: m.pref_passwords_offer,
+    description: m.pref_passwords_offer_help,
+    initial: true,
+  },
+  "addresses.offer": {
+    section: "vault",
+    windowsOnly: true,
+    label: m.pref_addresses_offer,
+    description: m.pref_addresses_offer_help,
+    initial: true,
+  },
   "privacy.clean-links": {
     section: "privacy",
     label: m.privacy_clean_links,
