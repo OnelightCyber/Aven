@@ -11,6 +11,8 @@ pub use aven_page_assist as core;
 mod readout;
 pub mod steps;
 mod tools;
+mod translate;
+pub use translate::Translator;
 
 #[cfg(test)]
 mod tests;
