@@ -1049,6 +1049,28 @@ fn forged_degraded_profile_report_cannot_bootstrap_an_unrelated_session() {
 }
 
 #[test]
+fn downloads_wait_for_a_game_only_when_they_are_told_to() {
+    let (mut shell, engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    // A game in front alone holds nothing: its profile and the person's
+    // choice decide, and they are read where games are seen.
+    shell.handle(Command::SetGameInFront(true));
+    assert!(engine.page_preferences("hold-downloads").is_empty());
+    shell.handle(Command::HoldDownloadsForGame(true));
+    shell.handle(Command::SetGameInFront(false));
+    assert_eq!(
+        engine.page_preferences("hold-downloads"),
+        ["hold-downloads true"],
+        "the game leaving the front is not the end of it"
+    );
+    shell.handle(Command::HoldDownloadsForGame(false));
+    assert_eq!(
+        engine.page_preferences("hold-downloads"),
+        ["hold-downloads true", "hold-downloads false"]
+    );
+}
+
+#[test]
 fn a_games_profile_sets_the_network_limit_while_it_plays() {
     let (mut shell, engine, _screen) = setup();
     shell.handle(Command::Bootstrap);
