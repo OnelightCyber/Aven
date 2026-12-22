@@ -2847,7 +2847,12 @@ retry: boolean } |
  */
 { kind: "insecure_autofill"; host: string } |
 /**  The page stopped responding: wait for it, or reload it. */
-{ kind: "unresponsive" };
+{ kind: "unresponsive" } |
+/**
+ *  The page kept the person from leaving: leave it, or stay. `site` is
+ *  the page's host, when it can be trusted from now on.
+ */
+{ kind: "holding"; site: string | null };
 
 /**  One site's styles, for the Settings manager. */
 export type PageSiteStylesV1 = {
