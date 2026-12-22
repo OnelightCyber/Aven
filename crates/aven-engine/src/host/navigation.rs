@@ -859,6 +859,10 @@ impl EngineHost {
             // The user has taken control of this tab even if the native
             // reload/history call fails. Auth cleanup cannot take it back.
             view.navigation.release_auth_cleanup();
+            #[cfg(target_os = "windows")]
+            if let (NativeAction::GoBack, Some(watch)) = (action, &view.scam_watch) {
+                watch.back();
+            }
             let failed = match action {
                 NativeAction::Reload => view.reload().is_err(),
                 NativeAction::HardReload => !crate::platform::imp::reload_ignoring_cache(view),
