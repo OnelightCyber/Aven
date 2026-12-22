@@ -322,6 +322,10 @@ pub struct Shell {
     residency: ResidencyState,
     last_visits: std::collections::HashMap<ItemId, (String, std::time::Instant)>,
     pending_visit_titles: std::collections::HashSet<ItemId>,
+    /// Pages reached within a second of the visit last recorded in their tab.
+    held_visits: std::collections::HashMap<ItemId, String>,
+    /// The tab last asked to read its page aloud, and whether it still is.
+    reading: Option<read_aloud::Reading>,
     time: time::TimeState,
     window_visible: bool,
     window_focused: bool,
@@ -601,6 +605,8 @@ impl Shell {
             residency: ResidencyState::load(&*store),
             last_visits: std::collections::HashMap::new(),
             pending_visit_titles: std::collections::HashSet::new(),
+            held_visits: std::collections::HashMap::new(),
+            reading: None,
             window_visible: true,
             window_focused: false,
             content_fullscreen: std::cell::Cell::new(None),
@@ -717,6 +723,7 @@ impl Shell {
             Command::TabSwitcher { session, action } => self.tab_switcher_action(session, action),
             Command::RevealTabSwitcher { session } => self.reveal_tab_switcher(session),
             Command::CaptureTabPreview => self.capture_tab_preview(),
+            Command::LoadedPreviewWake => self.capture_loaded_tab_preview(),
             Command::TabPreviewReady { request, bytes } => self.tab_preview_ready(request, bytes),
             Command::ReadTabPreview {
                 window,
