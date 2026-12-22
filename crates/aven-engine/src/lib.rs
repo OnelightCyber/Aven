@@ -35,8 +35,10 @@ mod navigation_epoch;
 mod network;
 mod network_limit;
 mod read_aloud;
+mod reader_mode;
 #[cfg(any(target_os = "windows", test))]
 mod reputation;
+mod screenshot;
 mod tab_volume;
 #[cfg(target_os = "windows")]
 pub use reputation::{
@@ -3985,6 +3987,58 @@ impl Engine for WebviewEngine {
             let _ = (id, action);
             done(aven_core::read_aloud::State::Unavailable);
         }
+    }
+
+    fn take_screenshot(
+        &self,
+        id: ItemId,
+        area: aven_core::screenshot::Area,
+        done: aven_core::ports::engine::ScreenshotDone,
+    ) {
+        #[cfg(target_os = "windows")]
+        {
+            // As above: a `done` dropped unrun ends the caller's wait.
+            let _ = self.run(move || {
+                host::best_effort_with(move |host| host.take_screenshot(id, area, done));
+            });
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (id, area);
+            done(Err(aven_core::screenshot::Refusal::Failed));
+        }
+    }
+
+    fn reader_mode(
+        &self,
+        id: ItemId,
+        action: aven_core::reader_mode::Action,
+        look: aven_core::reader_mode::Look,
+        close: String,
+        done: aven_core::ports::engine::ReaderDone,
+    ) {
+        #[cfg(target_os = "windows")]
+        {
+            let _ = self.run(move || {
+                host::best_effort_with(move |host| {
+                    host.reader_mode(id, action, look, &close, done)
+                });
+            });
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (id, action, look, close);
+            done(aven_core::reader_mode::State::Unavailable);
+        }
+    }
+
+    fn set_reader_look(&self, look: aven_core::reader_mode::Look) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.apply_reader_look(look));
+        });
+        #[cfg(not(target_os = "windows"))]
+        let _ = look;
     }
 
     fn set_tab_volume(&self, id: ItemId, percent: u8) {
