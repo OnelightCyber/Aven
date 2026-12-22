@@ -1,12 +1,18 @@
 import { listenAll } from "$shared/lib/lifecycle";
 import { forgetDrafts } from "$shared/lib/drafts";
 import { flushSync } from "svelte";
-import type { ItemsState, SpaceLookInputV1, TabMenuContext, TabView } from "$shared/ipc/bindings";
+import type {
+  FolderMenuContext,
+  ItemsState,
+  SpaceLookInputV1,
+  TabMenuContext,
+  TabView,
+} from "$shared/ipc/bindings";
 import { settle } from "$domain/operations";
 import { copyLink } from "$domain/links";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
-import { TabProjectionModel } from "./tabs-model";
+import { repeatsAddress, TabProjectionModel } from "./tabs-model";
 
 const model = new TabProjectionModel();
 let state = $state.raw<ItemsState>(model.value);
@@ -155,6 +161,20 @@ export const canSplitWith = (id: string) =>
 /** A new tab has nothing to pair, so split stays unavailable until it loads. */
 export const canSplitActive = () => state.tabs.length > 1 && (activeTab()?.url ?? null) !== null;
 
+const nodeOf = (id: string) =>
+  state.nodes.find((node) => node.kind.type === "tab" && node.kind.tab_id === id);
+
+/** The folder a tab is in. */
+export const folderOf = (id: string): string | null => nodeOf(id)?.parent_id ?? null;
+
+/** The folders of the space, as a tab outside them could go into one. */
+const folders = () =>
+  state.nodes.flatMap((node) =>
+    node.kind.type === "folder" && node.section !== "favorites"
+      ? [{ id: node.id, name: node.kind.name }]
+      : [],
+  );
+
 // Native holds the authoritative menu target; this mirror exists only so the
 // clipboard action can resolve a URL privileged chrome already projects.
 let menuTarget: string | null = null;
@@ -169,6 +189,10 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     .map(tabOf)
     .filter((candidate) => candidate !== null);
   const at = open.indexOf(id);
+  const node = nodeOf(id);
+  const folder = node?.parent_id ?? null;
+  const canFolder =
+    node !== undefined && node.section !== "favorites" && (tab?.content ?? "web") === "web";
   return {
     page: (tab?.content ?? "web") === "web" && (tab?.url ?? null) !== null,
     can_split: canSplitWith(id),
@@ -178,6 +202,10 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     muted: tab?.audio?.muted ?? false,
     capture: tab?.capture?.navigation_id ?? null,
     media_only: mediaOnly,
+    can_folder: canFolder,
+    in_folder: folder !== null,
+    folders: canFolder ? folders().filter((candidate) => candidate.id !== folder) : [],
+    duplicates: !mediaOnly && repeatsAddress(state),
   };
 }
 
@@ -205,12 +233,49 @@ export function copyMenuTargetLink(): Promise<boolean> {
   return copyLink(state.tabs.find((tab) => tab.id === id)?.url);
 }
 
-/** The address of the tab the menu was opened on, taken once. */
-export function takeMenuTargetUrl(): string | null {
+/** The tab the menu was opened on, taken once. */
+export function takeMenuTarget(): string | null {
   const id = menuTarget;
   menuTarget = null;
+  return id;
+}
+
+/** The address of the tab the menu was opened on, taken once. */
+export function takeMenuTargetUrl(): string | null {
+  const id = takeMenuTarget();
   return id === null ? null : (state.tabs.find((tab) => tab.id === id)?.url ?? null);
 }
+
+let menuFolder: string | null = null;
+
+/** The menu of a folder's row. What is chosen comes back as a command that
+ *  names no folder, so it is kept here until then. */
+export function openFolderMenu(id: string, x: number, y: number, context: FolderMenuContext) {
+  menuFolder = id;
+  void commands.folderMenuPopup(x, y, context).then(
+    (shown) => {
+      if (!shown && menuFolder === id) menuFolder = null;
+    },
+    () => (menuFolder = null),
+  );
+}
+
+export function takeMenuFolder(): string | null {
+  const id = menuFolder;
+  menuFolder = null;
+  return id;
+}
+
+/** Folder intents settle on native's answer; the projection carries the result. */
+export const createFolder = (tab: string, name: string) =>
+  settle(commands.foldersCreate(tab, name));
+export const renameFolder = (id: string, name: string) => settle(commands.foldersRename(id, name));
+export const foldFolder = (id: string, collapsed: boolean) =>
+  settle(commands.foldersSetCollapsed(id, collapsed));
+export const stepFolder = (id: string, down: boolean) => settle(commands.foldersStep(id, down));
+/** Deletes a folder. Its tabs stay in its place, unless they are to close with it. */
+export const deleteFolder = (id: string, closeTabs: boolean) =>
+  settle(commands.foldersDelete(id, closeTabs));
 
 /** Copies the address of the page in front, for the Copy Link command. */
 export function copyActiveLink(): Promise<boolean> {
