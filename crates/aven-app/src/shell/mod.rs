@@ -1657,6 +1657,7 @@ impl Shell {
                 self.game_network_megabits = megabits;
                 self.publish_network_limit();
             }
+            Command::HoldDownloadsForGame(on) => self.engine.hold_downloads_for_game(on),
             Command::SetOnBattery(on_battery) => {
                 if self.residency.on_battery != on_battery {
                     self.residency.on_battery = on_battery;
