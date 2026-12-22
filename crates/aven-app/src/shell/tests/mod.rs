@@ -374,6 +374,9 @@ pub(crate) struct FakeEngine {
     panic_on_shutdown: std::sync::atomic::AtomicBool,
     skip_shutdown_callback: std::sync::atomic::AtomicBool,
     reject_create_dispatch: std::sync::atomic::AtomicBool,
+    /// Closed views are still being destroyed, as they are for a while in the
+    /// real engine, which then refuses a new one for the same tab.
+    views_linger: std::sync::atomic::AtomicBool,
     reject_navigation_dispatch: std::sync::atomic::AtomicBool,
     reject_discard_dispatch: std::sync::atomic::AtomicBool,
     reject_native_dispatch: std::sync::atomic::AtomicBool,
@@ -710,6 +713,10 @@ impl Engine for FakeEngine {
         &self,
     ) -> aven_core::runtime_security::RuntimeSecurityAdvisories {
         *self.runtime_security_advisories.lock().unwrap()
+    }
+
+    fn view_is_gone(&self, _id: ItemId) -> bool {
+        !self.views_linger.load(std::sync::atomic::Ordering::Acquire)
     }
 
     fn create_view(&self, id: ItemId, partition: Partition, url: &str, _bounds: Rect) -> bool {
