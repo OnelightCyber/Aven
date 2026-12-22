@@ -1081,6 +1081,10 @@ impl RetirementGate {
         self.closing_items.remove(&id);
     }
 
+    fn close_finished(&self, id: ItemId) -> bool {
+        !self.closing_items.contains(&id)
+    }
+
     fn admit_erasure_attempt(&mut self, profile: ProfileId) -> ErasureAdmission {
         if self
             .erasure_attempts
@@ -3246,6 +3250,10 @@ impl Engine for WebviewEngine {
         self.run_for_active_item(item, move |host| host.end_unresponsive_page(item))
     }
 
+    fn view_is_gone(&self, id: ItemId) -> bool {
+        lock_retirement_gate(&self.retirement).close_finished(id)
+    }
+
     #[cfg(target_os = "windows")]
     fn leave_page_alone(&self, item: ItemId) -> NativeDispatch {
         self.run_for_active_item(item, move |host| host.leave_page_alone(item))
@@ -4388,7 +4396,10 @@ mod tests {
         assert!(gate.allows_item_token(id, &active));
         assert!(gate.begin_discard(id, DiscardProbeId(2)).is_some());
         gate.begin_close(id);
+        assert!(!gate.close_finished(id));
+        assert!(gate.reserve_item(id, profile).is_none());
         gate.finish_close(id);
+        assert!(gate.close_finished(id));
         let replacement = gate.reserve_item(id, profile).unwrap();
         assert!(gate.begin_discard(id, DiscardProbeId(3)).is_some());
         assert!(!gate.discard_is_current(id, DiscardProbeId(3), &active));
