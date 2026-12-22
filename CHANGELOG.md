@@ -47,6 +47,10 @@ Notable changes to Aven. The format follows
 
 ### Changed
 
+- The launch animation is the welcome screen's own: the name rises out of the
+  night sky's dots, or the day's under a light theme, holds a moment, then
+  gives way to the browser. It is drawn on a thread of its own, so the app
+  starting behind it does not make it stutter.
 - Searching a long history no longer sorts every page ever visited first.
 - Aven is back at full speed the moment you return to it from a game or
   another app, instead of up to three seconds later.
