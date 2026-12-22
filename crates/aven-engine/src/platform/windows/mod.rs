@@ -44,6 +44,8 @@ pub use clean_links::{install_link_cleaner, LinkCleaner};
 mod automatic_pip;
 mod favicon;
 pub use favicon::{install_favicon_observer, FaviconObserver};
+mod notifications;
+pub use notifications::{install_notification_observer, NotificationObserver};
 mod fullscreen;
 pub(crate) use automatic_pip::automatic_pip;
 mod fullscreen_transition;
