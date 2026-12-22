@@ -40,6 +40,7 @@ mod profile_roster;
 mod projections;
 mod read_aloud;
 mod recent_tabs;
+mod scam_guard;
 mod scope;
 mod search;
 mod site_permissions;
@@ -280,6 +281,12 @@ pub struct Shell {
     force_dark_except: aven_core::site_list::SiteList,
     /// Sites whose consent banners are left for the person to answer.
     consent_except: aven_core::site_list::SiteList,
+    /// Pages are watched for keeping the person from leaving, unless they
+    /// said not to.
+    scam_guard: bool,
+    /// Sites the person trusts, which are not.
+    scam_trusted: aven_core::site_list::SiteList,
+    trails: scam_guard::Trails,
     network_limit: network::NetworkLimit,
     /// A game holds the foreground, as native game mode last said.
     game_in_front: bool,
@@ -598,6 +605,15 @@ impl Shell {
                     .as_deref()
                     .unwrap_or_default(),
             ),
+            scam_guard: store.app_setting(aven_core::scam_guard::SETTING).as_deref()
+                != Some("false"),
+            scam_trusted: aven_core::site_list::SiteList::parse(
+                store
+                    .app_setting(aven_core::scam_guard::TRUSTED_SETTING)
+                    .as_deref()
+                    .unwrap_or_default(),
+            ),
+            trails: scam_guard::Trails::default(),
             network_limit: network::NetworkLimit::load(&*store),
             game_in_front: false,
             game_network_megabits: None,
