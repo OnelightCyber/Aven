@@ -475,6 +475,7 @@ impl Shell {
     }
 
     pub(super) fn on_view_capacity_retry(&mut self, _id: ItemId) {
+        self.reopen_left_tabs();
         self.maintain_views();
     }
 
@@ -563,6 +564,7 @@ impl Shell {
         self.residency
             .capacity_blocked
             .retain(|id, _| self.items.tab(*id).is_some_and(|tab| !tab.has_view()));
+        self.reopen_left_tabs();
         self.retry_capacity_requests();
         let shown: std::collections::HashSet<ItemId> = if self.window_visible {
             let mut shown: std::collections::HashSet<ItemId> = self
