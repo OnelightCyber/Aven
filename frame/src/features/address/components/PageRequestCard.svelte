@@ -66,6 +66,9 @@
   let app = $derived(request.kind === "external_app" ? request : null);
   // A hung page: the person may wait for it or reload it in a fresh view.
   let hung = $derived(request.kind === "unresponsive");
+  // A page that kept the person from leaving: the way out goes around it, and
+  // staying gives it back its dialogs.
+  let holding = $derived(request.kind === "holding" ? request : null);
   // A site that wants to save a file: asked once per site, or for a download
   // nobody clicked even where the site is allowed.
   let download = $derived(request.kind === "download" ? request : null);
@@ -73,40 +76,44 @@
   // crosses the network readable.
   let fill = $derived(request.kind === "insecure_autofill" ? request : null);
   let title = $derived(
-    download
-      ? download.allowed
-        ? m.page_request_download_unclicked_title({ site: download.site })
-        : m.page_request_download_title({ site: download.site })
-      : fill
-        ? m.page_request_autofill_insecure_title()
-        : auth
-          ? auth.proxy
-            ? m.page_request_sign_in_proxy_title({ host: auth.host })
-            : m.page_request_sign_in_title({ host: auth.host })
-          : app
-            ? app.app
-              ? m.page_request_app_title({ app: app.app })
-              : m.page_request_app_missing({ scheme: app.scheme })
-            : hung
-              ? m.page_request_unresponsive_title()
-              : m.page_request_popup_title(),
+    holding
+      ? m.page_request_holding_title()
+      : download
+        ? download.allowed
+          ? m.page_request_download_unclicked_title({ site: download.site })
+          : m.page_request_download_title({ site: download.site })
+        : fill
+          ? m.page_request_autofill_insecure_title()
+          : auth
+            ? auth.proxy
+              ? m.page_request_sign_in_proxy_title({ host: auth.host })
+              : m.page_request_sign_in_title({ host: auth.host })
+            : app
+              ? app.app
+                ? m.page_request_app_title({ app: app.app })
+                : m.page_request_app_missing({ scheme: app.scheme })
+              : hung
+                ? m.page_request_unresponsive_title()
+                : m.page_request_popup_title(),
   );
   let detail = $derived(
-    download
-      ? download.filename
-      : fill
-        ? m.page_request_autofill_insecure_detail({ host: fill.host })
-        : app
-          ? app.app
-            ? app.site
-              ? m.page_request_app_detail({ site: app.site })
-              : m.page_request_app_detail_page()
-            : null
-          : hung
-            ? m.page_request_unresponsive_detail()
-            : request.kind === "popup" && request.host
-              ? request.host
-              : null,
+    holding
+      ? m.page_request_holding_detail()
+      : download
+        ? download.filename
+        : fill
+          ? m.page_request_autofill_insecure_detail({ host: fill.host })
+          : app
+            ? app.app
+              ? app.site
+                ? m.page_request_app_detail({ site: app.site })
+                : m.page_request_app_detail_page()
+              : null
+            : hung
+              ? m.page_request_unresponsive_detail()
+              : request.kind === "popup" && request.host
+                ? request.host
+                : null,
   );
   let openable = $derived(
     app ? app.app !== null : request.kind === "popup" && request.host !== null,
@@ -199,6 +206,28 @@
       </Button>
       <Button size="compact" variant="primary" onclick={() => answer("allow")}>
         {m.page_request_autofill_insecure_fill()}
+      </Button>
+    </div>
+  {:else if holding}
+    {#if failed}
+      <p class="notice" role="alert">{m.page_request_failed()}</p>
+    {/if}
+    {#if holding.site}
+      <label class="always">
+        <input type="checkbox" bind:checked={always} />
+        {m.page_request_holding_trust({ site: holding.site })}
+      </label>
+    {/if}
+    <div class="actions">
+      <Button
+        size="compact"
+        variant="ghost"
+        onclick={() => answer(always && holding.site ? "always_allow" : "dismiss")}
+      >
+        {m.page_request_stay()}
+      </Button>
+      <Button size="compact" variant="primary" onclick={() => answer("allow")}>
+        {m.page_request_leave()}
       </Button>
     </div>
   {:else if hung}
