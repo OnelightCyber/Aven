@@ -46,6 +46,10 @@ pub struct Effects {
     pub active: bool,
     pub sleep_pages: bool,
     pub slow_down: bool,
+    /// Whether the downloads under way wait for it: not at full speed.
+    pub pause_downloads: bool,
+    /// Whether notifications wait for it: they cover any game alike.
+    pub hold_notifications: bool,
     /// The network limit in its place; `None` keeps the usual one.
     pub network_megabits: Option<u32>,
 }
@@ -57,6 +61,8 @@ pub fn effects(profile: Option<&GameProfile>) -> Effects {
         active: mode != Mode::Ignore,
         sleep_pages: mode == Mode::Usual,
         slow_down: matches!(mode, Mode::Usual | Mode::KeepPages),
+        pause_downloads: matches!(mode, Mode::Usual | Mode::KeepPages),
+        hold_notifications: mode != Mode::Ignore,
         network_megabits: profile
             .filter(|_| mode != Mode::Ignore)
             .and_then(|profile| profile.network_megabits),
@@ -196,6 +202,8 @@ mod tests {
                 active: true,
                 sleep_pages: true,
                 slow_down: true,
+                pause_downloads: true,
+                hold_notifications: true,
                 network_megabits: None
             }
         );
@@ -206,14 +214,23 @@ mod tests {
         };
         let ignored = effects(Some(&profile(Mode::Ignore, Some(5))));
         assert!(!ignored.active);
+        assert!(
+            !ignored.pause_downloads && !ignored.hold_notifications,
+            "a program that is no game holds nothing back"
+        );
         assert_eq!(
             ignored.network_megabits, None,
             "an ignored program limits nothing"
         );
         let pages = effects(Some(&profile(Mode::KeepPages, None)));
         assert!(pages.active && !pages.sleep_pages && pages.slow_down);
+        assert!(pages.pause_downloads && pages.hold_notifications);
         let full = effects(Some(&profile(Mode::FullSpeed, Some(0))));
         assert!(full.active && !full.sleep_pages && !full.slow_down);
+        assert!(
+            !full.pause_downloads && full.hold_notifications,
+            "at full speed downloads go on; the game is still not covered"
+        );
         assert_eq!(
             full.network_megabits,
             Some(0),
