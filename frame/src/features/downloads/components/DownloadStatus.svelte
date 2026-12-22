@@ -86,6 +86,7 @@
       case "held":
         return current.insecure ? m.download_held_insecure_prompt() : m.download_held_prompt();
       case "paused":
+        if (current.held_for_game) return m.download_held_for_game();
         if (!current.error) return m.download_user_paused();
         return downloadReason(current.error, true);
       default:
