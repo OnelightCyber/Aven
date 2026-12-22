@@ -124,6 +124,15 @@ impl EventPermit {
         true
     }
 
+    /// The page is gone and only the download it started lives on.
+    #[cfg(any(target_os = "windows", test))]
+    pub(super) fn download_only(&self) -> bool {
+        matches!(
+            *self.state.lock().unwrap_or_else(|error| error.into_inner()),
+            EventPermitState::DownloadOnly
+        )
+    }
+
     pub(super) fn revoke(&self) {
         *self
             .state
