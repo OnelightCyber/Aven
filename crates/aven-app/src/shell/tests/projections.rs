@@ -186,6 +186,7 @@ fn items_projection_is_one_ordered_authoritative_focused_sidebar_snapshot() {
                 section: SidebarSectionView::Favorites,
                 kind: SidebarNodeKindView::Folder {
                     name: "Essentials".into(),
+                    collapsed: false,
                 },
             },
             SidebarNodeView {
@@ -210,6 +211,7 @@ fn items_projection_is_one_ordered_authoritative_focused_sidebar_snapshot() {
                 section: SidebarSectionView::Pinned,
                 kind: SidebarNodeKindView::Folder {
                     name: "Pinned folder".into(),
+                    collapsed: false,
                 },
             },
             SidebarNodeView {
@@ -234,6 +236,7 @@ fn items_projection_is_one_ordered_authoritative_focused_sidebar_snapshot() {
                 section: SidebarSectionView::Today,
                 kind: SidebarNodeKindView::Folder {
                     name: "Today folder".into(),
+                    collapsed: false,
                 },
             },
             SidebarNodeView {
