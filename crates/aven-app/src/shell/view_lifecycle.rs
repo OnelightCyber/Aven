@@ -782,13 +782,9 @@ impl Shell {
         let available =
             MAX_CONCURRENT_DISCARD_PROBES.saturating_sub(self.residency.discard_probes.len());
         for id in candidates.into_iter().take(available) {
-            let Some(next) = self.residency.next_discard_probe.checked_add(1) else {
-                // Reusing a process-local correlation id could accept a very
-                // late callback. Saturation permanently disables new probes.
+            let Some(probe) = self.next_discard_probe() else {
                 break;
             };
-            self.residency.next_discard_probe = next;
-            let probe = DiscardProbeId(next);
             let deadline = std::time::Instant::now() + self.residency.discard_probe_timeout;
             let Some(committed_url) = self
                 .items
@@ -806,14 +802,7 @@ impl Shell {
                     deadline,
                 },
             );
-            // A suspended WebView2 cannot reliably execute the DOM query.
-            // Replace the desired dormant set first; main-thread FIFO then
-            // guarantees resume is requested before the probe evaluation.
-            if self.residency.dormant_sent.contains(&id) {
-                let mut dormant = self.residency.dormant_sent.clone();
-                dormant.retain(|dormant| *dormant != id);
-                self.send_dormant(dormant);
-            }
+            self.wake_for_probe(id);
             if !self.engine.probe_discard_safety(id, probe) {
                 self.residency.discard_probes.remove(&id);
                 self.protect_discard_candidate(id);
@@ -824,6 +813,25 @@ impl Shell {
             }
         }
         false
+    }
+
+    /// Reusing a process-local correlation id could accept a very late
+    /// callback. Saturation permanently disables new probes.
+    pub(super) fn next_discard_probe(&mut self) -> Option<DiscardProbeId> {
+        let next = self.residency.next_discard_probe.checked_add(1)?;
+        self.residency.next_discard_probe = next;
+        Some(DiscardProbeId(next))
+    }
+
+    /// A suspended WebView2 cannot reliably execute the DOM query. Replace
+    /// the desired dormant set first; main-thread FIFO then guarantees resume
+    /// is requested before the probe evaluation.
+    pub(super) fn wake_for_probe(&mut self, id: ItemId) {
+        if self.residency.dormant_sent.contains(&id) {
+            let mut dormant = self.residency.dormant_sent.clone();
+            dormant.retain(|dormant| *dormant != id);
+            self.send_dormant(dormant);
+        }
     }
 
     pub(super) fn discard_protected_leaves(&self) -> std::collections::HashSet<ItemId> {
@@ -881,7 +889,7 @@ impl Shell {
     /// OS killing renderers outright, may still discard. A page that keeps
     /// running is not asked: the probe would refuse it, and over and over.
     fn wants_discard(&self, id: ItemId, live_count: usize, warm: &Warmth) -> bool {
-        if self.keeps_running(id) {
+        if self.keeps_running(id) || self.duplicate_asked(id) {
             return false;
         }
         // The person's own ask, from the task manager, outranks a site kept
@@ -1072,6 +1080,9 @@ impl Shell {
     }
 
     pub(super) fn on_discard_probe_timeout(&mut self, id: ItemId, probe: DiscardProbeId) {
+        if self.duplicate_answered(id, probe, false) {
+            return;
+        }
         let exact = matches!(
             self.residency.discard_probes.get(&id),
             Some(PendingDiscardProbe::Probing { probe: pending, .. }) if *pending == probe
@@ -1089,6 +1100,9 @@ impl Shell {
         probe: DiscardProbeId,
         can_discard: bool,
     ) {
+        if self.duplicate_answered(id, probe, can_discard) {
+            return;
+        }
         let Some(PendingDiscardProbe::Probing {
             probe: pending,
             committed_url,
@@ -1249,6 +1263,7 @@ impl Shell {
             && !self.keeps_running(id)
             && !shown.contains(&id)
             && !self.residency.discard_probes.contains_key(&id)
+            && !self.duplicate_asked(id)
             && self
                 .items
                 .tab(id)
