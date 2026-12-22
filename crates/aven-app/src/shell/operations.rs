@@ -1100,10 +1100,7 @@ impl Shell {
             ),
             "nav.home" => match (active, self.tab_preferences.home.clone()) {
                 (Some(id), Some(home)) => self.operation_navigate(id, home),
-                (None, Some(home)) => {
-                    let position = self.tab_preferences.new_position;
-                    self.open_url_in_new_tab_at(home, position)
-                }
+                (None, Some(home)) => self.operation_open_url(home, true),
                 (_, None) => self.operation_open(),
             },
             "nav.stop" => active.map_or_else(
