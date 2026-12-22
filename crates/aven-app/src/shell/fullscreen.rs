@@ -116,8 +116,12 @@ impl Shell {
             && !self.focus_covers()
             && self.blocker.native_policy_available(window.profile)
             && (self.active_browser_page().is_none() || !self.fills_host_window())
+            // Any click lets a page ask for the screen again: one that held
+            // the person would cover the card that offers a way out.
             && self.items.tab(id).is_some_and(|tab| {
-                tab.has_view() && tab.content == aven_core::item::TabContent::Web
+                tab.has_view()
+                    && tab.content == aven_core::item::TabContent::Web
+                    && !tab.holds_person()
             })
             && self.visible_tree().is_some_and(|tree| tree.contains(id))
     }
