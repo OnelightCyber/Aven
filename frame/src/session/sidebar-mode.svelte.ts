@@ -2,12 +2,13 @@ import { commands } from "$shared/ipc/bindings";
 import { settle } from "$domain/operations";
 import { observe } from "$shared/lib/observe";
 
-/** Compact is the rail that Work, Tasks and tools put the column into; the
- *  shape a person picks is expanded or hidden. */
+/** Expanded, the rail of icons (which Work, Tasks and tools put the column
+ *  into too), or put away until the pointer reaches the window's edge. */
 export type SidebarMode = "default" | "compact" | "hidden";
 
-/** What the toggle puts the column into. */
-const PUT_AWAY: SidebarMode = "hidden";
+/** What the toggle and a drag past the edge put the column into: the smaller
+ *  shape last chosen, and away until one has been. */
+let putAway: Exclude<SidebarMode, "default"> = "hidden";
 
 /** The rail width. Native admits it as a real sidebar width, not a mode flag. */
 export const COMPACT_WIDTH = 56;
@@ -26,6 +27,11 @@ const WIDTH_SETTING = "sidebar.width";
 
 let mode = $state.raw<SidebarMode>("default");
 let desiredMode: SidebarMode = "default";
+function become(next: SidebarMode) {
+  mode = next;
+  desiredMode = next;
+  if (next !== "default") putAway = next;
+}
 let expandedWidth = $state.raw(240);
 let drag = $state.raw<{ mode: SidebarMode; expanded: number } | null>(null);
 let resizeSettlement = $state(0);
@@ -117,7 +123,7 @@ async function persistWidth(value: number, revision: number) {
 /** Resolves a raw drag width to whichever designed shape it lands in. */
 export function resolveDragWidth(value: number): { mode: SidebarMode; expanded: number } {
   if (!Number.isFinite(value) || value < SNAP_THRESHOLD) {
-    return { mode: PUT_AWAY, expanded: expandedWidth };
+    return { mode: putAway, expanded: expandedWidth };
   }
   return { mode: "default", expanded: clampExpanded(value) };
 }
@@ -152,9 +158,8 @@ export function applyDragWidth(value: number) {
     return;
   }
   const modeChanged = next.mode !== mode;
-  mode = next.mode;
+  become(next.mode);
   if (next.mode === "default") rememberWidth(next.expanded);
-  desiredMode = mode;
   publish(modeChanged);
   if (modeChanged) save(mode);
 }
@@ -192,15 +197,17 @@ export function adoptResizeWidth(value: number, revision = resizeRevision) {
   }
   // A fast drag overshoots the bounds; it lands on the nearest one.
   const next = resolveDragWidth(Math.max(COMPACT_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value)));
-  if (next.mode === "hidden") {
+  if (next.mode !== "default") {
     expandedWidth = next.expanded;
     resizeSettlement++;
-    setMode("hidden");
+    // Let go of near the rail it already is, the column goes back to it:
+    // native has put its edge where the drag ended.
+    if (next.mode === mode) publish(true);
+    else setMode(next.mode);
     return;
   }
   const changed = next.mode !== mode;
-  mode = next.mode;
-  desiredMode = mode;
+  become(next.mode);
   rememberWidth(next.expanded);
   resizeSettlement++;
   if (changed) save(mode);
@@ -241,12 +248,8 @@ function save(next: SidebarMode) {
   void commands.settingSet(MODE_SETTING, next);
 }
 
-/** The rail was once a shape a person picked; it is the hidden one now. */
-const chosen = (stored: SidebarMode): SidebarMode => (stored === "compact" ? PUT_AWAY : stored);
-
 /** A stored preference reached this column: from here, or from elsewhere. */
-export function adoptMode(stored: SidebarMode) {
-  const next = chosen(stored);
+export function adoptMode(next: SidebarMode) {
   if (saving) {
     if (next === saving.mode) {
       clearTimeout(saving.timer);
@@ -255,19 +258,30 @@ export function adoptMode(stored: SidebarMode) {
     return;
   }
   cancelSidebarResize();
-  if (next === mode) return;
-  mode = next;
-  desiredMode = next;
-  publish();
+  const moves = next !== mode;
+  become(next);
+  if (moves) publish();
 }
 
 export function setMode(next: SidebarMode) {
   cancelSidebarResize();
-  if (next === mode) return;
-  mode = next;
-  desiredMode = next;
-  publish(true);
+  if (next === mode && next === desiredMode) return;
+  // Shown for a moment already, the column only has to stay.
+  const moves = next !== mode;
+  become(next);
+  if (moves) publish(true);
   save(next);
+}
+
+/** The width chosen in the settings, for the expanded column and the card a
+ *  hidden one comes out as. */
+export function chooseWidth(value: number) {
+  if (!Number.isFinite(value)) return;
+  cancelSidebarResize();
+  const width = clampExpanded(value);
+  if (width === expandedWidth) return;
+  rememberWidth(width);
+  publish();
 }
 
 /**
@@ -300,8 +314,7 @@ export function expandBriefly({ fullColumn = false }: { fullColumn?: boolean } =
 
 export function toggleMode() {
   cancelSidebarResize();
-  desiredMode = desiredMode === "default" ? PUT_AWAY : "default";
-  setMode(desiredMode);
+  setMode(desiredMode === "default" ? putAway : "default");
 }
 
 /**
@@ -326,10 +339,7 @@ export async function init(): Promise<void> {
       expandedWidth = restored;
       persistedWidth = restored;
     }
-    if (stored === "compact" || stored === "hidden") {
-      mode = chosen(stored);
-      desiredMode = mode;
-    }
+    if (stored === "compact" || stored === "hidden") become(stored);
   } catch {
     // A missing or unreadable preference is not a startup failure; the
     // default shape is always valid.
