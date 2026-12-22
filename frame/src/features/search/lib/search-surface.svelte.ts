@@ -426,6 +426,8 @@ export function createSearchSurface(options: {
   let fulfilled = false;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let expiresAt = 0;
+  /** The profile that typed what is kept, a private window's included. */
+  let keptFor: string | null = null;
   /** The last answer to an empty field, shown again when the launcher resets
    *  so its home list is complete on the frame it appears. */
   let home: SearchResult[] = [];
@@ -433,7 +435,12 @@ export function createSearchSurface(options: {
   /** Binds the launcher to one presentation, resuming whatever it was left
    *  showing unless that has since expired. */
   function begin(next: PanelState) {
-    if (expiresAt && Date.now() >= expiresAt) toHome();
+    if (keptFor !== null && next.profile_id !== keptFor) {
+      // Another profile's words and tabs never reach this one, nor the
+      // search provider it asks.
+      home = [];
+      toHome();
+    } else if (expiresAt && Date.now() >= expiresAt) toHome();
     expiresAt = 0;
     clearTimeout(expiry);
     context = next;
@@ -447,6 +454,7 @@ export function createSearchSurface(options: {
    *  for a short while, and the reset to home happens while still hidden so
    *  the window never changes size on the frame it is shown. */
   function end() {
+    if (context) keptFor = context.profile_id;
     context = null;
     controller?.dispose();
     controller = undefined;
