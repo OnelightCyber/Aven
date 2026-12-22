@@ -22,6 +22,8 @@ const TITLES: Record<string, () => string> = {
   "page.copyLink": m.command_page_copy_link,
   "page.readAloud": m.command_page_read_aloud,
   "page.translate": m.command_page_translate,
+  "page.reader": m.command_page_reader,
+  "page.screenshot": m.command_page_screenshot,
   "page.autofillPassword": m.command_page_autofill_password,
   "find.show": m.command_find_show,
   "find.next": m.command_find_next,
