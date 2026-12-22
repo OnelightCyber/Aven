@@ -120,6 +120,15 @@ mod product {
         apply(tabs.get_or_insert_with(HashMap::new))
     }
 
+    /// The id of an open tab of `profile`; none for a private window's.
+    fn owned_tab(profile: &ProfileId, tab: &str) -> Option<aven_core::ids::ItemId> {
+        let owned = with_tabs(|tabs| {
+            tabs.get(tab)
+                .is_some_and(|entry| entry.profile == *profile && !entry.private)
+        });
+        aven_core::ids::ItemId::parse(tab).filter(|_| owned)
+    }
+
     /// Follows one tab's committed address; a change is a navigation.
     fn follow(
         tabs: &mut HashMap<String, TabEntry>,
@@ -1220,11 +1229,7 @@ mod product {
 
     impl Tabs for DesktopTabs {
         fn navigate(&self, profile: &ProfileId, tab: &str, url: &str) -> bool {
-            let owned = with_tabs(|tabs| {
-                tabs.get(tab)
-                    .is_some_and(|entry| entry.profile == *profile && !entry.private)
-            });
-            let Some(id) = aven_core::ids::ItemId::parse(tab).filter(|_| owned) else {
+            let Some(id) = owned_tab(profile, tab) else {
                 return false;
             };
             aven_core::navigation::classify(url).is_some()
@@ -1235,6 +1240,20 @@ mod product {
                         id,
                         input: url.to_owned(),
                     })
+        }
+        fn show(&self, profile: &ProfileId, tab: &str) -> bool {
+            owned_tab(profile, tab).is_some_and(|id| {
+                self.0
+                    .state::<aven_app::Handle>()
+                    .dispatch(aven_app::Command::Activate(id))
+            })
+        }
+        fn close(&self, profile: &ProfileId, tab: &str) -> bool {
+            owned_tab(profile, tab).is_some_and(|id| {
+                self.0
+                    .state::<aven_app::Handle>()
+                    .dispatch(aven_app::Command::Close(id))
+            })
         }
         fn search_url(&self, _profile: &ProfileId, query: &str) -> Option<String> {
             let engine = self
