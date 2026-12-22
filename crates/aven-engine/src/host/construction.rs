@@ -2886,6 +2886,9 @@ impl EngineHost {
             _audio_observer: audio_observer,
             #[cfg(target_os = "windows")]
             audio_observer,
+            // Once the view has its own id.
+            #[cfg(target_os = "windows")]
+            scam_watch: None,
             #[cfg(target_os = "windows")]
             _link_cleaner: link_cleaner,
             #[cfg(any(target_os = "macos", target_os = "windows"))]
