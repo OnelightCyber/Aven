@@ -38,6 +38,25 @@ const MAX_SITE_ORIGIN_ICONS: i64 = 4096;
 /// Longest a site's origins are looked for; site data removal waits on it.
 const SITE_ORIGIN_BUDGET: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// A page of matching visits, newest first. Ordered and paged on the index's
+/// own row number, which is the visit's id: the index walks its matches in
+/// that order and stops at the limit. Asked for the id itself, SQLite reads
+/// and sorts every match first, and one letter matches most of a history.
+const PAGE_MATCHING: &str = "SELECT h.id, h.url, h.title, h.visited_at
+     FROM history_fts f JOIN history h ON h.id = f.rowid
+     WHERE history_fts MATCH ?4
+       AND f.rowid < ?1
+       AND h.visited_at >= ?6
+       AND length(CAST(h.url AS BLOB)) <= ?2
+       AND length(CAST(h.title AS BLOB)) <= ?3
+     ORDER BY f.rowid DESC
+     LIMIT ?5";
+/// The addresses of the latest matching visits, in the same order.
+const ORIGINS_MATCHING: &str = "SELECT h.url
+     FROM history_fts f JOIN history h ON h.id = f.rowid
+     WHERE history_fts MATCH ?1 AND length(CAST(h.url AS BLOB)) <= ?2
+     ORDER BY f.rowid DESC LIMIT ?3";
+
 impl Hub {
     #[cfg(test)]
     pub(crate) fn record_visit(&mut self, profile: ProfileId, url: &str, title: &str) {
@@ -151,13 +170,14 @@ impl Hub {
         // outrank a page opened once an hour ago, which bare `last DESC` got
         // backwards.
         let Ok(mut stmt) = conn.prepare_cached(
+            // Newest first by the index's own row number: see `PAGE_MATCHING`.
             "WITH recent AS (
                  SELECT h.id, h.url, h.title, h.visited_at
                  FROM history_fts f JOIN history h ON h.id = f.rowid
                  WHERE history_fts MATCH ?1
                    AND length(CAST(h.url AS BLOB)) <= ?3
                    AND length(CAST(h.title AS BLOB)) <= ?4
-                 ORDER BY h.id DESC
+                 ORDER BY f.rowid DESC
                  LIMIT ?5
              )
              SELECT url, title, MAX(visited_at) AS last, COUNT(*) AS visits
@@ -257,15 +277,7 @@ impl Hub {
             .profile_conn(profile)
             .map_err(|_| HistoryPageError::Failed)?;
         let sql = if fts.is_some() {
-            "SELECT h.id, h.url, h.title, h.visited_at
-             FROM history_fts f JOIN history h ON h.id = f.rowid
-             WHERE history_fts MATCH ?4
-               AND h.id < ?1
-               AND h.visited_at >= ?6
-               AND length(CAST(h.url AS BLOB)) <= ?2
-               AND length(CAST(h.title AS BLOB)) <= ?3
-             ORDER BY h.id DESC
-             LIMIT ?5"
+            PAGE_MATCHING
         } else {
             "SELECT id, url, title, visited_at
              FROM history
@@ -704,9 +716,7 @@ impl Hub {
         let history = !labels.is_empty()
             && collect_site_origins(
                 conn,
-                "SELECT h.url FROM history_fts f JOIN history h ON h.id = f.rowid
-                 WHERE history_fts MATCH ?1 AND length(CAST(h.url AS BLOB)) <= ?2
-                 ORDER BY h.id DESC LIMIT ?3",
+                ORIGINS_MATCHING,
                 params![labels.join(" "), MAX_URL_BYTES as i64, MAX_SITE_ORIGIN_ROWS],
                 MAX_SITE_ORIGIN_ROWS,
                 site,
@@ -1112,6 +1122,56 @@ fn forget_page_icons(tx: &rusqlite::Transaction<'_>, urls: &[String]) -> rusqlit
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod search_order_tests {
+    use super::*;
+
+    #[test]
+    fn matching_visits_are_read_in_order_without_sorting_them_all() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        configure(&connection).unwrap();
+        migrations::apply(&mut connection, migrations::PROFILE).unwrap();
+        for at in 0..300 {
+            connection
+                .execute(
+                    "INSERT INTO history(url, title, visited_at) VALUES (?1, ?2, ?3)",
+                    params![format!("https://site{at}.example/"), "Visited page", at],
+                )
+                .unwrap();
+        }
+        for sql in [PAGE_MATCHING, ORIGINS_MATCHING] {
+            let mut plan = connection
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap();
+            let blank = vec![rusqlite::types::Null; plan.parameter_count()];
+            let steps: Vec<String> = plan
+                .query_map(rusqlite::params_from_iter(blank), |row| row.get(3))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert!(
+                !steps.iter().any(|step| step.contains("TEMP B-TREE")),
+                "{steps:?}"
+            );
+        }
+        // Two pages follow each other, newest first, with nothing repeated.
+        let page = |before: i64| -> Vec<i64> {
+            connection
+                .prepare(PAGE_MATCHING)
+                .unwrap()
+                .query_map(
+                    params![before, 1000, 1000, "\"visited\"*", 100, i64::MIN],
+                    |row| row.get(0),
+                )
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        assert_eq!(page(i64::MAX), (201..=300).rev().collect::<Vec<_>>());
+        assert_eq!(page(201), (101..=200).rev().collect::<Vec<_>>());
+    }
 }
 
 #[cfg(test)]
