@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
+  import { IS_WINDOWS } from "$shared/platform";
   import { commands } from "$shared/ipc/bindings";
   import { preferences, siteList } from "$domain/preferences";
   import Slider from "$shared/ui/Slider";
@@ -19,14 +20,19 @@
   let site = $derived(siteList.siteOf(url));
   let darkOn = $derived(preferences.value("ui.force-dark") === "true");
   let refusalOn = $derived(preferences.value("privacy.cookie-banners") !== "false");
+  let guardOn = $derived(IS_WINDOWS && preferences.value("privacy.scam-guard") !== "false");
   let darkHere = $derived(!siteList.covers(preferences.value("ui.force-dark-except"), site));
   let refusalHere = $derived(
     !siteList.covers(preferences.value("privacy.cookie-banners-except"), site),
   );
+  let guardHere = $derived(!siteList.covers(preferences.value("privacy.scam-guard-except"), site));
   let level = $derived(tab ? (levels.get(tab) ?? 100) : 100);
 
   // A site set apart goes on the list; applying here again takes it off.
-  function apply(key: "ui.force-dark-except" | "privacy.cookie-banners-except", here: boolean) {
+  function apply(
+    key: "ui.force-dark-except" | "privacy.cookie-banners-except" | "privacy.scam-guard-except",
+    here: boolean,
+  ) {
     const stored = preferences.value(key);
     void preferences.set(
       key,
@@ -88,6 +94,18 @@
           checked={refusalHere}
           disabled={preferences.saving()}
           onchange={(checked) => apply("privacy.cookie-banners-except", checked)}
+        />
+      </div>
+    {/if}
+    {#if guardOn}
+      <div class="row">
+        <span class="name">{m.site_scam_guard_here()}</span>
+        <Switch
+          label={m.site_scam_guard_here()}
+          labelHidden
+          checked={guardHere}
+          disabled={preferences.saving()}
+          onchange={(checked) => apply("privacy.scam-guard-except", checked)}
         />
       </div>
     {/if}
