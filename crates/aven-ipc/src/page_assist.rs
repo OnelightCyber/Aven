@@ -318,6 +318,14 @@ pub struct PageAssistStepV1 {
     pub reason: Option<PageAssistStepReasonV1>,
 }
 
+/// One tab a reply asks to close, as the person knows it.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+pub struct PageAssistClosingV1 {
+    /// The tab's title; its host when it has none.
+    pub title: String,
+    pub host: String,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum PageStyleStateV1 {
@@ -433,6 +441,12 @@ pub enum PageAssistBlockV1 {
     Search {
         destination: String,
         query: String,
+        state: PageAssistStepStateV1,
+    },
+    /// Open tabs the reply asks to close; nothing closes before the person
+    /// approves this exact list.
+    CloseTabs {
+        tabs: Vec<PageAssistClosingV1>,
         state: PageAssistStepStateV1,
     },
     Paused {
