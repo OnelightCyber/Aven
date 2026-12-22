@@ -65,6 +65,57 @@ fn leaving_opens_the_page_before_in_a_fresh_view() {
 }
 
 #[test]
+fn the_page_before_waits_for_the_held_view_to_be_gone() {
+    use std::sync::atomic::Ordering::Release;
+    let (mut shell, engine, screen, id, _) = held();
+    let opened = || {
+        let calls = engine.calls();
+        let opens = |call: &&String| call.starts_with("create") && call.contains(STORY);
+        calls.iter().filter(opens).count()
+    };
+    let before = opened();
+    engine.views_linger.store(true, Release);
+    answer(&mut shell, id, PageRequestDecision::Allow);
+    assert!(engine.calls().contains(&format!("close {id}")));
+    shell.handle(Command::ViewCapacityRetry(id));
+    assert_eq!(opened(), before);
+    assert_eq!(request(&screen, id), None);
+
+    engine.views_linger.store(false, Release);
+    shell.handle(Command::ViewCapacityRetry(id));
+    assert_eq!(opened(), before + 1);
+    // Once: looking again does not open it a second time.
+    shell.handle(Command::ViewCapacityRetry(id));
+    assert_eq!(opened(), before + 1);
+    assert_eq!(active_id(&screen), id);
+}
+
+#[test]
+fn a_tab_closed_or_taken_elsewhere_meanwhile_is_not_sent_back() {
+    use std::sync::atomic::Ordering::Release;
+    let elsewhere = "https://weather.example.net/";
+    for closed in [true, false] {
+        let (mut shell, engine, _, id, _) = held();
+        engine.views_linger.store(true, Release);
+        answer(&mut shell, id, PageRequestDecision::Allow);
+        let before = engine.calls().len();
+        engine.views_linger.store(false, Release);
+        if closed {
+            shell.operation_close(id);
+        } else {
+            let effects = shell.items.navigate(id, elsewhere);
+            shell.apply(effects);
+        }
+        shell.handle(Command::ViewCapacityRetry(id));
+        let calls = engine.calls().split_off(before);
+        assert!(
+            !calls.iter().any(|call| call.contains(STORY)),
+            "closed {closed}: {calls:?}"
+        );
+    }
+}
+
+#[test]
 fn leaving_a_tab_that_showed_nothing_else_closes_it() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
