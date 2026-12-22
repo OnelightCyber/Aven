@@ -906,6 +906,12 @@ impl Engine for FakeEngine {
             .unwrap()
             .push(format!("network-limit {kilobits_per_second}"));
     }
+    fn hold_downloads_for_game(&self, on: bool) {
+        self.page_preferences
+            .lock()
+            .unwrap()
+            .push(format!("hold-downloads {on}"));
+    }
     fn set_force_dark(&self, on: bool) {
         self.page_preferences
             .lock()
