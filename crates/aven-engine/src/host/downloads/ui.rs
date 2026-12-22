@@ -35,7 +35,7 @@ impl Downloads {
                     .borrow()
                     .values()
                     .filter(|transfer| transfer.partition.profile() == partition.profile())
-                    .map(|transfer| transfer.record.view()),
+                    .map(Transfer::view),
             );
             let removed = self
                 .forgotten
@@ -99,6 +99,10 @@ impl Downloads {
         if let DownloadCall::Resume { id } = &call {
             let id = DownloadId::parse(id).expect("validated download id");
             let result = self.resume(partition, id);
+            #[cfg(target_os = "windows")]
+            if result.is_ok() {
+                self.resumed_by_person(id);
+            }
             done.finish(match result {
                 Ok(()) => DownloadResponse::Accepted,
                 Err(error) => DownloadResponse::Error { error },
@@ -297,8 +301,18 @@ impl Downloads {
                 } else {
                     None
                 };
+                let active = self.active.borrow();
+                let entries = records
+                    .iter()
+                    .map(|record| {
+                        active
+                            .get(&record.id)
+                            .map_or_else(|| record.view(), Transfer::view)
+                    })
+                    .collect();
+                drop(active);
                 done.finish(DownloadResponse::Page {
-                    entries: records.iter().map(DownloadRecord::view).collect(),
+                    entries,
                     next,
                     supported: true,
                     cleanup: self.cleanup_status(partition.profile()),
