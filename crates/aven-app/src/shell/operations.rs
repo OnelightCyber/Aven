@@ -64,6 +64,7 @@ impl Shell {
             Command::LeaveSplit(id) => self.operation_leave_split(id),
             Command::TabAction { id, action } => self.operation_tab_action(id, action),
             Command::Space(command) => self.operation_space(*command),
+            Command::Folder(command) => self.operation_folder(*command),
             Command::DropTab { id, x, y } => self.operation_drop_tab(id, x, y),
             Command::DividerRelease { x, y } => self.operation_divider_release(x.zip(y)),
             Command::Run(id) => self.operation_run_command(&id),
@@ -152,7 +153,7 @@ impl Shell {
                 section: SpaceSection::Today,
             }
         };
-        if before.is_some_and(|before| !self.item_in_focused_scope(before)) {
+        if before.is_some_and(|before| !self.row_in_focused_scope(before)) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
         if !self.items.move_tab_to_root(id, placement, before) {
@@ -213,6 +214,9 @@ impl Shell {
                 OperationReason::ItemLimitReached,
             ));
         };
+        if let Some((folder, next)) = self.folder_slot(id) {
+            self.items.move_tab_to_folder(copy, folder, next);
+        }
         let today = Placement::Space {
             space,
             section: SpaceSection::Today,
@@ -1079,6 +1083,7 @@ impl Shell {
                 |id| self.operation_activate(id),
             ),
             "tab.reopen" => self.operation_reopen_closed_tab(None),
+            "tab.closeDuplicates" => self.operation_close_duplicates(),
             _ if id.starts_with("tab.reopen=") => {
                 match aven_core::ids::ClosedSessionId::parse(&id["tab.reopen=".len()..]) {
                     Some(named) => self.operation_reopen_closed_tab(Some(named)),
@@ -1214,7 +1219,7 @@ impl Shell {
         let Some(active) = win.active else {
             return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
         };
-        let tabs = self.keyboard_tabs(win.space);
+        let tabs = self.shown_tabs(win.space, win.active);
         let Some(position) = tabs.iter().position(|id| *id == active) else {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         };
@@ -1231,7 +1236,7 @@ impl Shell {
         let Some(win) = self.windows.focused() else {
             return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
         };
-        let tabs = self.keyboard_tabs(win.space);
+        let tabs = self.shown_tabs(win.space, win.active);
         let target = match position {
             Some(position) => position.checked_sub(1).and_then(|index| tabs.get(index)),
             None => tabs.last(),
