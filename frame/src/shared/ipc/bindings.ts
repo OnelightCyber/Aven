@@ -666,6 +666,28 @@ export const commands = {
 	 *  a page that does not, in time, could not be asked.
 	 */
 	readAloud: (action: ReadAloudActionV1) => typedError<ReadAloudStateV1, null>(__TAURI_INVOKE("read_aloud", { action })),
+	/**
+	 *  Shows the article of the page in front alone, leaves it, or only says
+	 *  whether there is one.
+	 */
+	readerMode: (action: ReaderActionV1) => __TAURI_INVOKE<ReaderStateV1>("reader_mode", { action }),
+	/**
+	 *  Takes a picture of the page in front and keeps it for the person to
+	 *  choose from. It replaces the one kept before.
+	 */
+	screenshotTake: (area: ScreenshotAreaV1) => __TAURI_INVOKE<ScreenshotAnswerV1>("screenshot_take", { area }),
+	/**
+	 *  Copies or saves the kept picture, or the part of it the person chose. The
+	 *  picture stays kept when it could not be done, to be tried again.
+	 */
+	screenshotFinish: (id: string, part: {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+} | null, keep: ScreenshotKeepV1) => __TAURI_INVOKE<ScreenshotKeptV1>("screenshot_finish", { id, part, keep }),
+	/**  Lets go of the kept picture: the person chose nothing. */
+	screenshotDrop: (id: string) => __TAURI_INVOKE<void>("screenshot_drop", { id }),
 	searchShortcutDefaults: () => __TAURI_INVOKE<SearchShortcut_Serialize[]>("search_shortcut_defaults"),
 	settingSet: (key: string, value: string) => __TAURI_INVOKE<OperationAdmission>("setting_set", { key, value }),
 	windowsDiagnosticsSettings: () => __TAURI_INVOKE<boolean>("windows_diagnostics_settings"),
@@ -3016,6 +3038,20 @@ export type ReadAloudStateV1 = "speaking" | "paused" | "idle" |
 /**  No page in front, or it could not be asked. */
 "unavailable";
 
+/**  What the person asks of the reader. */
+export type ReaderActionV1 = "toggle" | "close" | "state";
+
+/**  Where the reader is, or what became of opening it. */
+export type ReaderStateV1 = "open" |
+/**  Closed, on a page that looks like an article. */
+"article" |
+/**  Closed, on any other page. */
+"plain" |
+/**  The page has no article to show. */
+"nothing" | "too_large" |
+/**  No page in front, or it could not be asked. */
+"unavailable";
+
 /**  Why a recorded shortcut was not taken. */
 export type Rejection = "invalid" |
 /**  Shift alone does not make a key global; it would type a capital. */
@@ -3326,6 +3362,47 @@ export type RuntimeStatus = {
 };
 
 export type RuntimeStatusChanged = RuntimeStatus;
+
+export type ScreenshotAnswerV1 = {
+	type: "taken",
+} & ScreenshotTakenV1 | { type: "refused"; reason: ScreenshotRefusalV1 };
+
+/**  How much of the page a picture shows. */
+export type ScreenshotAreaV1 = "visible" | "whole";
+
+export type ScreenshotKeepV1 = "copy" | "save";
+
+export type ScreenshotKeptV1 = { type: "copied" } | { type: "saved" } | { type: "refused"; reason: ScreenshotRefusalV1 };
+
+/**  The part of a picture the person chose, in the picture's pixels. */
+export type ScreenshotPartV1 = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
+/**  Why there is no picture, or why it went nowhere. */
+export type ScreenshotRefusalV1 = "no_page" | "asleep" | "hidden" | "full_screen" | "moved" | "too_large" | "failed" |
+/**  The picture is no longer kept. */
+"gone" | "clipboard" | "disk";
+
+/**  A picture kept for the person to choose from. */
+export type ScreenshotTakenV1 = {
+	id: string,
+	/**  Where the interface shows it from. */
+	address: string,
+	/**  In the picture's own pixels. */
+	width: number,
+	height: number,
+	/**  The page goes on past it. */
+	cut: boolean,
+	/**  The page's place in the window, in the interface's pixels. */
+	left: number | null,
+	top: number | null,
+	shown_width: number | null,
+	shown_height: number | null,
+};
 
 export type SearchAction = { type: "OpenNote"; id: string } | { type: "ActivateTab"; id: string } | { type: "OpenUrl"; url: string } | { type: "RunCommand"; id: string };
 
