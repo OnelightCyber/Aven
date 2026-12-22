@@ -68,6 +68,24 @@ export const fields = {
     description: m.settings_sidebar_desc,
     initial: "default",
   },
+  "appearance.sidebar-width": {
+    section: "appearance",
+    label: m.settings_sidebar_width,
+    description: m.settings_sidebar_width_desc,
+    initial: "240",
+  },
+  "sidebar.player": {
+    section: "appearance",
+    label: m.media_player,
+    description: m.settings_sidebar_player_desc,
+    initial: true,
+  },
+  "sidebar.memory": {
+    section: "appearance",
+    label: m.settings_sidebar_memory,
+    description: m.settings_sidebar_memory_desc,
+    initial: true,
+  },
   "appearance.material": {
     section: "appearance",
     label: m.settings_material,
