@@ -8,7 +8,7 @@ import type {
 export type SidebarFolderEntry = {
   kind: "folder";
   key: string;
-  node: SidebarNodeView & { kind: { type: "folder"; name: string } };
+  node: SidebarNodeView & { kind: { type: "folder"; name: string; collapsed: boolean } };
   depth: number;
 };
 
@@ -133,9 +133,9 @@ export function sidebarTree(
 }
 
 /**
- * Groups one section only when every authoritative split member is present.
- * Cross-section and malformed groups stay as independent rows; this never
- * clones or removes a presentation sentinel.
+ * Groups one section only when every authoritative split member is present
+ * and in the same folder, if in any. Other groups stay as independent rows;
+ * this never clones or removes a presentation sentinel.
  */
 export function sidebarDisplayUnits(
   section: SidebarSectionView,
@@ -155,6 +155,8 @@ export function sidebarDisplayUnits(
   for (const id of splitGroup.members) {
     const member = positions.get(id);
     if (member === undefined || ids.has(id)) return [...entries];
+    if (members[0] && members[0].node.parent_id !== member.entry.node.parent_id)
+      return [...entries];
     ids.add(id);
     members.push(member.entry);
     insertionIndex = Math.min(insertionIndex, member.index);
@@ -175,32 +177,35 @@ export function sidebarDisplayUnits(
   return output;
 }
 
-/** Keep the real active tab visible even when its parent was folded. */
+const holdsTab = (unit: SidebarDisplayUnit, id: string | null) =>
+  (unit.kind === "tab" && unit.tab.id === id) ||
+  (unit.kind === "split" && unit.tabs.some((entry) => entry.tab.id === id));
+
+/** What a folded folder hides: all it holds but the tab in front, which is
+ *  always in reach. */
 export function collapsedSidebarUnits(
   units: readonly SidebarDisplayUnit[],
-  folded: ReadonlySet<string>,
   activeId: string | null,
 ): Set<string> {
   const hidden = new Set<string>();
-  const ancestors: number[] = [];
-  for (let index = 0; index < units.length; index++) {
-    const unit = units[index]!;
-    while (ancestors.length && ancestors[ancestors.length - 1]! >= unit.depth) ancestors.pop();
-    if (ancestors.length) hidden.add(unit.key);
-    if (unit.kind !== "folder" || !folded.has(unit.key)) continue;
-    let hasActive = false;
-    for (let childIndex = index + 1; childIndex < units.length; childIndex++) {
-      const child = units[childIndex]!;
-      if (child.depth <= unit.depth) break;
-      if (
-        (child.kind === "tab" && child.tab.id === activeId) ||
-        (child.kind === "split" && child.tabs.some((entry) => entry.tab.id === activeId))
-      ) {
-        hasActive = true;
-        break;
-      }
-    }
-    if (!hasActive) ancestors.push(unit.depth);
+  let folded: number | null = null;
+  for (const unit of units) {
+    if (folded !== null && unit.depth <= folded) folded = null;
+    if (folded !== null) {
+      if (!holdsTab(unit, activeId)) hidden.add(unit.key);
+    } else if (unit.kind === "folder" && unit.node.kind.collapsed) folded = unit.depth;
   }
   return hidden;
+}
+
+/** The tabs folded away in the whole sidebar, for the rail, which shows the
+ *  same tabs without their folders. */
+export function foldedAwayTabs(tree: SidebarTree, activeId: string | null): Set<string> {
+  const ids = new Set<string>();
+  for (const entries of [tree.pinned, tree.today]) {
+    const hidden = collapsedSidebarUnits(entries, activeId);
+    for (const entry of entries)
+      if (entry.kind === "tab" && hidden.has(entry.key)) ids.add(entry.tab.id);
+  }
+  return ids;
 }
