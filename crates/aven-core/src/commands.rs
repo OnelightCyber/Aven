@@ -417,6 +417,18 @@ pub const REGISTRY: &[CommandSpec] = &[
         Keys::same("CmdOrCtrl+Alt+Down"),
         Group::Window,
     ),
+    command(
+        "tab.newFolder",
+        "New Folder with This Tab",
+        Keys::NONE,
+        Group::Window,
+    ),
+    command(
+        "tab.closeDuplicates",
+        "Close Duplicate Tabs",
+        Keys::NONE,
+        Group::Window,
+    ),
     // The tool panels, each on Shift and its own letter, as Bookmarks is.
     // Never Alt on Windows: Ctrl+Alt is AltGr on many layouts. History takes
     // the browser's own key; its full page moves to Shift.
