@@ -29,7 +29,7 @@ pub(crate) fn set_exceptions(hosts: Vec<String>) -> bool {
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 const SOURCE: &str = include_str!("platform/consent_refuse.js");
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-const WORLD: &str = "aven-consent";
+pub(crate) const WORLD: &str = "aven-consent";
 
 /// Returns whether the choice changed.
 pub(crate) fn set(on: bool) -> bool {
