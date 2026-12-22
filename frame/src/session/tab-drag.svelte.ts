@@ -36,11 +36,12 @@ export function end() {
       if (generation === gesture) failed = true;
     });
 }
+/** Where a tab goes: among the kept sites or the open tabs, or into a folder,
+ *  before one of the rows there or last. */
+export type Place = { essential: boolean; folder: string | null; before: string | null };
+
 /** Takes a tab out of the split it is in, then places it as `move` would. */
-export async function leaveSplit(
-  value: string,
-  place: { essential: boolean; before: string | null } | null,
-) {
+export async function leaveSplit(value: string, place: Place | null) {
   if (pending) return;
   pending = true;
   failed = false;
@@ -53,15 +54,20 @@ export async function leaveSplit(
   } finally {
     pending = false;
   }
-  if (place) await move(value, place.essential, place.before);
+  if (place) await move(value, place);
 }
 
-export async function move(value: string, essential: boolean, before: string | null = null) {
+export async function move(value: string, { essential, folder, before }: Place) {
   if (pending) return;
   pending = true;
   failed = false;
   try {
-    const result = await settle(commands.tabsSetEssential(value, essential, before), 5000);
+    const result = await settle(
+      folder === null
+        ? commands.tabsSetEssential(value, essential, before)
+        : commands.foldersAddTab(value, folder, before),
+      5000,
+    );
     if (result.outcome === "failed" || result.outcome === "rejected") throw new Error("settlement");
   } catch {
     failed = true;
