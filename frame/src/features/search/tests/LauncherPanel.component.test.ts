@@ -440,6 +440,49 @@ test("a launcher reopened a moment later resumes, and a fresh session asks again
   expect(native.search.mock.calls.at(-1)![0]).toBe("rust");
 });
 
+test("what was typed in one profile never reaches another", async () => {
+  const tab: SearchResult = {
+    kind: "tab",
+    title: "Private page",
+    detail: "private.example",
+    icon: null,
+    action: { type: "ActivateTab", id: "tab-1" },
+  };
+  const screen = await render(LauncherPanel, {
+    props: { context: { ...context, profile_id: "private" }, destinations },
+  });
+  await vi.waitFor(() => expect(native.search.mock.calls.at(-1)?.[0]).toBe(""));
+  emitNativeEvent("searchChanged", {
+    context: {
+      ...native.context,
+      profile_id: "private",
+      request_id: native.search.mock.calls.at(-1)![1],
+    },
+    query: "",
+    results: [tab],
+    completion: null,
+    pending: false,
+  });
+  await expect.element(screen.getByRole("option", { name: /Private page/u })).toBeVisible();
+  await screen.getByRole("combobox").fill("private words");
+  await screen.rerender({
+    context: {
+      ...context,
+      profile_id: "private",
+      revision: "0000000000000002",
+      visible: false,
+    },
+  });
+  native.search.mockClear();
+  await screen.rerender({
+    context: { ...context, revision: "0000000000000003", session_id: "0000000000000003" },
+  });
+  await expect.element(screen.getByRole("combobox")).toHaveValue("");
+  await vi.waitFor(() => expect(native.search).toHaveBeenCalled());
+  expect(native.search.mock.calls.map(([query]) => query)).toEqual([""]);
+  expect(screen.container.textContent).not.toContain("Private page");
+});
+
 test("a reopened launcher keeps its home list on the frame it appears", async () => {
   const tab: SearchResult = {
     kind: "tab",
