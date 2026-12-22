@@ -839,64 +839,7 @@ pub(crate) async fn vault_import(
         let rows =
             csv::logins(&text).ok_or("this file is not a password export Aven recognizes")?;
         with_store(&app, &profile, |store| {
-            let at = now();
-            let (mut added, mut updated, mut skipped) = (0u32, 0u32, 0u32);
-            let mut known: std::collections::HashMap<(String, String), usize> = store
-                .items
-                .iter()
-                .enumerate()
-                .filter(|(_, item)| item.kind == VaultKindV1::Login)
-                .map(|(index, item)| ((host_of(&item.url), item.username.clone()), index))
-                .collect();
-            for row in rows {
-                if row.password.is_empty() && row.totp.is_empty() {
-                    skipped += 1;
-                    continue;
-                }
-                let host = host_of(&row.url);
-                let place = (host.clone(), row.username.clone());
-                if let Some(item) = known
-                    .get(&place)
-                    .and_then(|index| store.items.get_mut(*index))
-                {
-                    if item.secret != row.password
-                        || (!row.totp.is_empty() && item.totp != row.totp)
-                    {
-                        item.secret = bounded(&row.password);
-                        if !row.totp.is_empty() {
-                            item.totp = bounded(&row.totp);
-                        }
-                        item.updated = at;
-                        updated += 1;
-                    } else {
-                        skipped += 1;
-                    }
-                    continue;
-                }
-                if store.items.len() >= MAX_ITEMS {
-                    skipped += 1;
-                    continue;
-                }
-                let title = if row.title.is_empty() {
-                    host.clone()
-                } else {
-                    row.title.clone()
-                };
-                known.insert(place, store.items.len());
-                store.items.push(Item {
-                    id: new_id()?,
-                    kind: VaultKindV1::Login,
-                    title: bounded(&title),
-                    url: bounded(&row.url),
-                    username: bounded(&row.username),
-                    secret: bounded(&row.password),
-                    notes: bounded(&row.notes),
-                    totp: bounded(&row.totp),
-                    created: at,
-                    updated: at,
-                });
-                added += 1;
-            }
+            let (added, updated, skipped) = merge_logins(&mut store.items, rows, now())?;
             Ok((
                 VaultImportV1 {
                     added,
@@ -910,6 +853,140 @@ pub(crate) async fn vault_import(
     })
     .await
     .map_err(|_| "the import failed".to_owned())?
+}
+
+/// Where a sign-in belongs: its site, port included, and its user name. None
+/// without a site to tell it by.
+fn place_of(url: &str, username: &str) -> Option<(String, String)> {
+    let host = host_of(url);
+    if host.is_empty() {
+        return None;
+    }
+    let port = url::Url::parse(url).ok().and_then(|url| url.port());
+    let place = port.map_or(host.clone(), |port| format!("{host}:{port}"));
+    Some((place, username.to_owned()))
+}
+
+/// The sign-in kept that already has what `row` says.
+fn kept_already(
+    items: &[Item],
+    known: &std::collections::HashMap<(String, String), Vec<usize>>,
+    place: Option<&(String, String)>,
+    row: &csv::Login,
+) -> Option<usize> {
+    let secret = bounded(&row.password);
+    match place {
+        Some(place) => known
+            .get(place)?
+            .iter()
+            .copied()
+            .find(|index| secret.is_empty() || items[*index].secret == secret),
+        // Without a site, only the very same entry is the same.
+        None => items.iter().position(|item| {
+            item.kind == VaultKindV1::Login
+                && item.secret == secret
+                && item.url == bounded(&row.url)
+                && item.username == bounded(&row.username)
+                && item.title == bounded(&row.title)
+                && item.totp == bounded(&row.totp)
+        }),
+    }
+}
+
+/// Adds the sign-ins of an export to those kept: how many were added, updated
+/// and left alone. A sign-in already kept takes the export's password; two of
+/// the same place in the export are two sign-ins, never one written over the
+/// other, and a row without a password takes none away.
+fn merge_logins(
+    items: &mut Vec<Item>,
+    rows: Vec<csv::Login>,
+    at: f64,
+) -> Result<(u32, u32, u32), String> {
+    let (mut added, mut updated, mut skipped) = (0u32, 0u32, 0u32);
+    let mut known: std::collections::HashMap<(String, String), Vec<usize>> =
+        std::collections::HashMap::new();
+    for (index, item) in items.iter().enumerate() {
+        if item.kind == VaultKindV1::Login {
+            if let Some(place) = place_of(&item.url, &item.username) {
+                known.entry(place).or_default().push(index);
+            }
+        }
+    }
+    // Rows that say what is kept already go first, so that a changed password
+    // lands on the sign-in left over rather than on one still right.
+    let mut spoken_for = std::collections::HashSet::<usize>::new();
+    let mut changed = Vec::new();
+    for row in rows {
+        if row.password.is_empty() && row.totp.is_empty() {
+            skipped += 1;
+            continue;
+        }
+        let place = place_of(&row.url, &row.username);
+        let Some(index) = kept_already(items, &known, place.as_ref(), &row) else {
+            changed.push((row, place));
+            continue;
+        };
+        spoken_for.insert(index);
+        let item = &mut items[index];
+        if row.totp.is_empty() || item.totp == bounded(&row.totp) {
+            skipped += 1;
+        } else {
+            item.totp = bounded(&row.totp);
+            item.updated = at;
+            updated += 1;
+        }
+    }
+    for (row, place) in changed {
+        // Said twice in the export itself.
+        if kept_already(items, &known, place.as_ref(), &row).is_some() {
+            skipped += 1;
+            continue;
+        }
+        let held = place.as_ref().and_then(|place| {
+            let held = known.get(place)?;
+            held.iter()
+                .copied()
+                .find(|index| !spoken_for.contains(index))
+        });
+        if let Some(index) = held {
+            spoken_for.insert(index);
+            let item = &mut items[index];
+            item.secret = bounded(&row.password);
+            if !row.totp.is_empty() {
+                item.totp = bounded(&row.totp);
+            }
+            item.updated = at;
+            updated += 1;
+            continue;
+        }
+        if items.len() >= MAX_ITEMS {
+            skipped += 1;
+            continue;
+        }
+        let title = if row.title.is_empty() {
+            host_of(&row.url)
+        } else {
+            row.title.clone()
+        };
+        if let Some(place) = place {
+            spoken_for.insert(items.len());
+            known.entry(place).or_default().push(items.len());
+        }
+        items.push(Item {
+            id: new_id()?,
+            kind: VaultKindV1::Login,
+            title: bounded(&title),
+            url: bounded(&row.url),
+            username: bounded(&row.username),
+            secret: bounded(&row.password),
+            notes: bounded(&row.notes),
+            totp: bounded(&row.totp),
+            created: at,
+            updated: at,
+        });
+        added += 1;
+    }
+    Ok((added, updated, skipped))
 }
 
 fn generate(length: usize, symbols: bool) -> Result<String, String> {
@@ -1168,6 +1245,44 @@ mod tests {
         assert!(leaving.is_empty());
         // Never asked for: absent or not, nothing goes.
         assert!(gone_profiles(&mut leaving, &["other"]).is_empty());
+    }
+
+    #[test]
+    fn an_import_never_writes_one_sign_in_over_another() {
+        let mut items = Vec::new();
+        let mut import = |text: &str| {
+            merge_logins(&mut items, csv::logins(text).expect("an export"), 1.0).expect("merged")
+        };
+        let export = "name,url,username,password,totp\n\
+             Router,,admin,first,\n\
+             Printer,,admin,second,\n\
+             One,https://host.example:8443/,me,third,\n\
+             Two,https://host.example:9443/,me,fourth,\n\
+             Old,https://www.site.example/,me,fifth,\n\
+             New,https://site.example/login,me,sixth,\n";
+        assert_eq!(import(export), (6, 0, 0));
+        // One said twice in a file is one sign-in.
+        let twice = "url,username,password\nhttps://a.example/,me,x\nhttps://a.example/,me,x\n";
+        assert_eq!(import(twice), (1, 0, 1));
+        // The same file again finds everything in its place.
+        assert_eq!(import(export), (0, 0, 6));
+        // One password changed elsewhere lands on its own sign-in.
+        assert_eq!(import(&export.replace("sixth", "seventh")), (0, 1, 5));
+        // A two-factor secret alone is added, and takes no password away.
+        assert_eq!(
+            import("url,username,password,totp\nhttps://host.example:8443/,me,,ABCD\n"),
+            (0, 1, 0)
+        );
+        assert_eq!(
+            import("url,username,password\nhttps://x.example/,me,\n"),
+            (0, 0, 1)
+        );
+        let secrets: Vec<&str> = items.iter().map(|item| item.secret.as_str()).collect();
+        assert_eq!(
+            secrets,
+            ["first", "second", "third", "fourth", "fifth", "seventh", "x"]
+        );
+        assert_eq!(items[2].totp, "ABCD");
     }
 
     #[test]
