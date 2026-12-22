@@ -26,15 +26,16 @@ pub use runtime::{
     RuntimeCleanupTicket, RuntimeGeneration, RuntimeGenerationKind, UnexpectedBrowser,
 };
 
-/// Windows Stable security release published by Microsoft on 2026-11-09. It
-/// fixes CVE-2026-125350, which Microsoft lists as exploited in the wild.
-pub const SECURITY_FLOOR: WebView2Version = WebView2Version::stable(157, 0, 4341, 46);
-pub const SECURITY_FLOOR_TEXT: &str = "157.0.4341.46";
-pub const SECURITY_FLOOR_PUBLISHED_ON: &str = "2026-11-09";
-/// 2026-11-09T00:00:00Z. A wall clock before the reviewed release cannot
+/// Windows Stable security release published by Microsoft on 2026-11-19, the
+/// first after its notice of 2026-11-17 of a pending fix. It also carries the
+/// fix for CVE-2026-125350, which Microsoft lists as exploited in the wild.
+pub const SECURITY_FLOOR: WebView2Version = WebView2Version::stable(158, 0, 4370, 33);
+pub const SECURITY_FLOOR_TEXT: &str = "158.0.4370.33";
+pub const SECURITY_FLOOR_PUBLISHED_ON: &str = "2026-11-19";
+/// 2026-11-19T00:00:00Z. A wall clock before the reviewed release cannot
 /// establish that the floor is current and must fail closed just like an
 /// expired review.
-pub const SECURITY_FLOOR_PUBLISHED_UNIX_SECONDS: u64 = 1_794_182_400;
+pub const SECURITY_FLOOR_PUBLISHED_UNIX_SECONDS: u64 = 1_795_046_400;
 pub const SECURITY_FLOOR_SOURCE_URL: &str =
     "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security";
 /// Microsoft's first-party update catalog proves the exact reviewed WebView2
@@ -42,49 +43,50 @@ pub const SECURITY_FLOOR_SOURCE_URL: &str =
 /// establish the security release; this independent source establishes that
 /// the corresponding supported WebView2 artifacts actually exist.
 pub const RUNTIME_AVAILABILITY_SOURCE_URL: &str =
-    "https://www.catalog.update.microsoft.com/Search.aspx?q=Microsoft+WebView2+Runtime+157.0.4341.46";
+    "https://www.catalog.update.microsoft.com/Search.aspx?q=Microsoft+WebView2+Runtime+158.0.4370.33";
 
 /// Newest Stable security release included in this review. It is intentionally
 /// separate from the hard floor: falling behind by one serviced patch produces
 /// an actionable advisory rather than a wall-clock or latest-version kill
 /// switch.
-pub const LATEST_REVIEWED: WebView2Version = WebView2Version::stable(157, 0, 4341, 57);
-pub const LATEST_REVIEWED_TEXT: &str = "157.0.4341.57";
-pub const LATEST_REVIEWED_PUBLISHED_ON: &str = "2026-11-13";
-/// 2026-11-13T00:00:00Z.
-pub const LATEST_REVIEWED_PUBLISHED_UNIX_SECONDS: u64 = 1_794_528_000;
+pub const LATEST_REVIEWED: WebView2Version = WebView2Version::stable(159, 0, 4402, 72);
+pub const LATEST_REVIEWED_TEXT: &str = "159.0.4402.72";
+pub const LATEST_REVIEWED_PUBLISHED_ON: &str = "2026-12-18";
+/// 2026-12-18T00:00:00Z.
+pub const LATEST_REVIEWED_PUBLISHED_UNIX_SECONDS: u64 = 1_797_552_000;
 /// First-party Stable-channel release evidence for [`LATEST_REVIEWED`].
 pub const LATEST_REVIEWED_SOURCE_URL: &str =
     "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnote-stable-channel";
-pub const REVIEWED_STABLE_MAJOR: u32 = 157;
+pub const REVIEWED_STABLE_MAJOR: u32 = 159;
 
 /// On November 17 Microsoft posted that it is aware of recent Chromium
-/// security fixes and is working on releasing one, four days after Stable
-/// 157.0.4341.57. The November 18 review found that notice standing and no
-/// Stable release after it, so production release is held until one is
-/// published and reviewed. The notices of July 14 and October 6 were each
-/// answered by a later Stable release. Clearing the flag alone cannot
-/// establish release proof: the reviewed release must also postdate the
-/// notice.
-pub const PRODUCTION_RELEASE_BLOCKED_ON_OUTSTANDING_VENDOR_FIX: bool = true;
+/// security fixes and is working on releasing one. Stable 158.0.4370.33
+/// followed on November 19, and the December 22 review found no such notice
+/// left in the security notes, so production release is no longer held. The
+/// notices of July 14 and October 6 were each answered the same way.
+/// Clearing the flag alone cannot establish release proof: the reviewed
+/// release must also postdate the notice.
+pub const PRODUCTION_RELEASE_BLOCKED_ON_OUTSTANDING_VENDOR_FIX: bool = false;
 /// 2026-11-17T00:00:00Z, the date of Microsoft's pending-fix notice.
 pub const OUTSTANDING_VENDOR_FIX_NOTICE_UNIX_SECONDS: u64 = 1_794_873_600;
 pub const OUTSTANDING_VENDOR_FIX_NOTICE_ON: &str = "2026-11-17";
-pub const OUTSTANDING_VENDOR_FIX_REVIEWED_ON: &str = "2026-11-18";
+pub const OUTSTANDING_VENDOR_FIX_REVIEWED_ON: &str = "2026-12-22";
 pub const OUTSTANDING_VENDOR_FIX_SOURCE_URL: &str = SECURITY_FLOOR_SOURCE_URL;
 
 /// The last UTC date on which CI may accept this review without an update.
-// Reviewed 2026-11-18: the security notes list Stable 157.0.4341.46
-// (November 9), which fixes CVE-2026-125350, exploited in the wild, and
-// 157.0.4341.57 (November 13). The Update Catalog lists WebView2 Runtime
-// packages of both builds for x86, x64 and ARM64. The floor moves to the
-// release that fixes the exploited flaw and the recommendation to the newest
-// security release. The pending-fix notice of November 17 stands: see above.
-// The packaged native suite was not run against Stable 157 for this review,
-// so no native qualification of that line is claimed.
-pub const SECURITY_FLOOR_REVIEW_BY: &str = "2026-11-25";
-/// 2026-11-26T00:00:00Z. The human-readable review date above is inclusive.
-pub const SECURITY_FLOOR_REVIEW_DEADLINE_EXCLUSIVE_UNIX_SECONDS: u64 = 1_795_651_200;
+// Reviewed 2026-12-22: after the notice of November 17 the security notes
+// list Stable 158.0.4370.33 (November 19), 158.0.4370.45 (November 25),
+// 158.0.4370.61 (December 3), 159.0.4402.55 (December 10), 159.0.4402.70
+// (December 17) and 159.0.4402.72 (December 18), none marked as fixing a flaw
+// exploited in the wild; Microsoft says the CVE lists of most are still to
+// come. The Update Catalog lists WebView2 Runtime packages of the floor and
+// of the newest build for x86, x64 and ARM64. The floor moves to the first
+// release after the notice and the recommendation to the newest one. The
+// packaged native suite was not run against Stable 158 or 159 for this
+// review, so no native qualification of those lines is claimed.
+pub const SECURITY_FLOOR_REVIEW_BY: &str = "2026-12-29";
+/// 2026-12-30T00:00:00Z. The human-readable review date above is inclusive.
+pub const SECURITY_FLOOR_REVIEW_DEADLINE_EXCLUSIVE_UNIX_SECONDS: u64 = 1_798_588_800;
 
 /// Loader/debugger environment variables that can replace the selected
 /// runtime or UDF, change channel selection, append browser flags (including
@@ -653,23 +655,23 @@ mod tests {
     }
 
     #[test]
-    fn november_18_review_raises_the_floor_and_holds_release_for_the_pending_fix() {
-        let reviewed_at = 1_794_960_000; // 2026-11-18T00:00:00Z.
+    fn december_22_review_raises_the_floor_and_lets_release_go_on() {
+        let reviewed_at = 1_797_897_600; // 2026-12-22T00:00:00Z.
         assert!(security_floor_review_is_current(reviewed_at));
-        assert!(security_floor_review_is_current(1_795_651_199));
-        assert!(!security_floor_review_is_current(1_795_651_200));
-        // Microsoft's notice of November 17 is not yet answered by a release.
-        assert!(!production_release_security_is_current(reviewed_at));
+        assert!(security_floor_review_is_current(1_798_588_799));
+        assert!(!security_floor_review_is_current(1_798_588_800));
+        // Microsoft's notice of November 17 was answered two days later.
+        assert!(production_release_security_is_current(reviewed_at));
         assert_eq!(
-            assess_runtime("157.0.4341.57", reviewed_at),
+            assess_runtime("159.0.4402.72", reviewed_at),
             Ok((
-                WebView2Version::stable(157, 0, 4341, 57),
+                WebView2Version::stable(159, 0, 4402, 72),
                 RuntimeSecurityAdvisories::new(),
             ))
         );
-        // The build before the fix for the exploited flaw, and the floor
-        // itself now that a newer security release exists.
-        for behind in ["157.0.4341.42", "157.0.4341.46"] {
+        // The last build before the notice was answered, the floor itself
+        // and the release before the newest one.
+        for behind in ["157.0.4341.57", "158.0.4370.33", "159.0.4402.70"] {
             let (_, advisories) = assess_runtime(behind, reviewed_at).unwrap();
             assert_eq!(
                 advisories,
@@ -700,9 +702,9 @@ mod tests {
             Ok((LATEST_REVIEWED, RuntimeSecurityAdvisories::new()))
         );
         assert_eq!(
-            assess_runtime("158.0.0.0", LATEST_REVIEWED_PUBLISHED_UNIX_SECONDS),
+            assess_runtime("160.0.0.0", LATEST_REVIEWED_PUBLISHED_UNIX_SECONDS),
             Ok((
-                WebView2Version::stable(158, 0, 0, 0),
+                WebView2Version::stable(160, 0, 0, 0),
                 RuntimeSecurityAdvisories::from_advisory(
                     RuntimeSecurityAdvisory::unreviewed_runtime(),
                 )
@@ -716,13 +718,13 @@ mod tests {
             ))
         );
 
-        let (_, combined) = assess_runtime("158.0.0.0", OVERDUE).unwrap();
+        let (_, combined) = assess_runtime("160.0.0.0", OVERDUE).unwrap();
         assert!(combined.contains(RuntimeSecurityAdvisory::review_overdue()));
         assert!(combined.contains(RuntimeSecurityAdvisory::unreviewed_runtime()));
     }
 
     #[test]
-    fn a_standing_vendor_notice_holds_production_release_without_refusing_the_runtime() {
+    fn release_needs_a_reviewed_build_newer_than_the_vendors_notice() {
         let production_release_blocked =
             std::hint::black_box(PRODUCTION_RELEASE_BLOCKED_ON_OUTSTANDING_VENDOR_FIX);
         let latest_published = std::hint::black_box(LATEST_REVIEWED_PUBLISHED_UNIX_SECONDS);
@@ -731,11 +733,15 @@ mod tests {
         // Admission and the review's own currency do not hang on the notice.
         assert_eq!(admit_runtime(SECURITY_FLOOR_TEXT), Ok(SECURITY_FLOOR));
         assert!(security_floor_review_is_current(latest_published));
-        // The notice came after the newest reviewed release and still stands.
-        assert!(production_release_blocked);
-        assert!(vendor_notice > latest_published);
-        assert!(!production_release_security_is_current(latest_published));
+        // The newest reviewed release came after the notice and answers it.
+        assert!(!production_release_blocked);
+        assert!(latest_published > vendor_notice);
+        assert!(production_release_security_is_current(latest_published));
+        // A clock from before that release cannot prove the review current.
         assert!(!production_release_security_is_current(vendor_notice));
+        assert!(!production_release_security_is_current(
+            SECURITY_FLOOR_REVIEW_DEADLINE_EXCLUSIVE_UNIX_SECONDS
+        ));
     }
 
     #[test]
