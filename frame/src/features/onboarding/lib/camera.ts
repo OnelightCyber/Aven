@@ -1,20 +1,22 @@
+import { closeness, OPENING, STAGE } from "$shared/sky/opening";
+
 /** The stage onboarding composes on, in its own pixels; the whole of it is
  *  scaled to the window, so every scene keeps its proportions. */
-export const STAGE = { width: 1240, height: 780 } as const;
+export { STAGE };
 
 /** The window drawn on the stage, at its own full size. */
 export const WINDOW = { width: 880, height: 560 } as const;
 
 /** The page inside that window while it browses, in the window's pixels. */
-export const PAGE = { x: 248, y: 8, width: 624, height: 544 } as const;
+export const PAGE = { x: 248, y: 8, ...OPENING.page } as const;
 
 /** The page's new tab, laid out as the real one lays itself out at this
  *  size: the field's notch, the horizon, and the name low in the sky with
  *  the time under it. In the page's pixels. */
 export const NEWTAB = {
   notch: { width: 380, height: 38 },
-  horizon: 326,
-  name: { x: 199.5, y: 223, w: 225, h: 32.31 },
+  horizon: OPENING.horizon,
+  name: OPENING.name,
   when: 265,
 } as const;
 
@@ -52,9 +54,8 @@ export const SHOTS = {
  *  view, in stage pixels, is covered edge to edge with a little to spare,
  *  so the page's rounded corners never show. */
 export function cover(view: { width: number; height: number }): Shot {
-  const scale = Math.max(view.width / PAGE.width, view.height / PAGE.height, 1) * 1.04;
   return {
-    scale,
+    scale: Math.max(closeness(view), 1.04),
     focus: [PAGE.x + PAGE.width / 2, PAGE.y + PAGE.height / 2],
     at: [STAGE.width / 2, STAGE.height / 2],
   };
