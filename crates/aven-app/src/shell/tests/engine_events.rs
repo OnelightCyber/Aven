@@ -541,6 +541,65 @@ fn reading_aloud_asks_the_page_in_front_at_the_speed_chosen() {
 }
 
 #[test]
+fn a_reading_stays_with_the_page_that_started_it() {
+    use aven_core::read_aloud::{Action, State};
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let mut open = |site: &str| {
+        shell.handle(Command::Open);
+        let id = active_id(&screen);
+        shell.handle(Command::Navigate {
+            id,
+            input: site.into(),
+        });
+        id
+    };
+    let (read, other) = (
+        open("https://read.example/"),
+        open("https://other.example/"),
+    );
+    let ask = |shell: &mut Shell, action| {
+        let (reply, answer) = std::sync::mpsc::sync_channel(1);
+        shell.handle(Command::ReadAloud { action, reply });
+        answer.recv().unwrap()
+    };
+    shell.handle(Command::Activate(read));
+    ask(&mut shell, Action::Start { rate_percent: 100 });
+    assert!(shell.keeps_running(read), "a page being read stays awake");
+
+    // From another tab, the controls still reach the page being read.
+    shell.handle(Command::Activate(other));
+    for action in [Action::State, Action::Pause, Action::Resume] {
+        ask(&mut shell, action);
+        assert_eq!(engine.read_aloud_calls().last(), Some(&(read, action)));
+    }
+    // Reading this one instead stops the first: one voice at a time.
+    let before = engine.read_aloud_calls().len();
+    ask(&mut shell, Action::Start { rate_percent: 100 });
+    assert_eq!(
+        engine.read_aloud_calls()[before..],
+        [
+            (read, Action::Stop),
+            (other, Action::Start { rate_percent: 100 })
+        ]
+    );
+    assert!(!shell.keeps_running(read));
+    // Closed while it reads: nothing is left to control.
+    shell.handle(Command::Close(other));
+    shell.handle(Command::ShowBrowserPage(None));
+    assert!(!shell.is_reading(other));
+    ask(&mut shell, Action::State);
+    assert_eq!(
+        engine.read_aloud_calls().last(),
+        Some(&(read, Action::State))
+    );
+    // An answer that the page is read to its end lets the page sleep again.
+    engine.answer_read_aloud(State::Idle);
+    assert_eq!(ask(&mut shell, Action::State), State::Idle);
+    assert!(!shell.keeps_running(read));
+}
+
+#[test]
 fn reading_aloud_without_a_page_in_front_answers_that_it_cannot() {
     use aven_core::read_aloud::{Action, State};
     let (mut shell, engine, _screen) = setup();
