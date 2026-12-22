@@ -307,6 +307,14 @@ pub(super) fn suspending(test: fn()) {
     test();
 }
 
+/// A reader mode request: the page, what was asked, the look, the way out.
+type ReaderCall = (
+    ItemId,
+    aven_core::reader_mode::Action,
+    aven_core::reader_mode::Look,
+    String,
+);
+
 #[derive(Default)]
 pub(crate) struct FakeEngine {
     /// Hidden views are really suspended: the desired set is kept, and a
@@ -352,6 +360,11 @@ pub(crate) struct FakeEngine {
     reputation_checking: Mutex<Vec<bool>>,
     read_aloud: Mutex<Vec<(ItemId, aven_core::read_aloud::Action)>>,
     read_aloud_answer: Mutex<Option<aven_core::read_aloud::State>>,
+    screenshots: Mutex<Vec<(ItemId, aven_core::screenshot::Area)>>,
+    screenshot_answer:
+        Mutex<Option<Result<aven_core::screenshot::Picture, aven_core::screenshot::Refusal>>>,
+    reader: Mutex<Vec<ReaderCall>>,
+    reader_looks: Mutex<Vec<aven_core::reader_mode::Look>>,
     media_capture_stops: Mutex<Vec<(ItemId, NavigationPresentationId)>>,
     navigation_requests: Mutex<Vec<NavigationRequestId>>,
     zoom_requests: Mutex<Vec<(ItemId, f64, ZoomRequestId)>>,
@@ -438,6 +451,21 @@ impl FakeEngine {
 
     fn read_aloud_calls(&self) -> Vec<(ItemId, aven_core::read_aloud::Action)> {
         self.read_aloud.lock().unwrap().clone()
+    }
+    fn answer_screenshot(
+        &self,
+        answer: Result<aven_core::screenshot::Picture, aven_core::screenshot::Refusal>,
+    ) {
+        *self.screenshot_answer.lock().unwrap() = Some(answer);
+    }
+    fn screenshot_calls(&self) -> Vec<(ItemId, aven_core::screenshot::Area)> {
+        self.screenshots.lock().unwrap().clone()
+    }
+    fn reader_calls(&self) -> Vec<ReaderCall> {
+        self.reader.lock().unwrap().clone()
+    }
+    fn reader_looks(&self) -> Vec<aven_core::reader_mode::Look> {
+        self.reader_looks.lock().unwrap().clone()
     }
     /// Every SmartScreen choice the shell passed on, in order.
     fn reputation_checking(&self) -> Vec<bool> {
@@ -1181,6 +1209,30 @@ impl Engine for FakeEngine {
         self.read_aloud.lock().unwrap().push((id, action));
         let answer = *self.read_aloud_answer.lock().unwrap();
         done(answer.unwrap_or(aven_core::read_aloud::State::Speaking));
+    }
+    fn take_screenshot(
+        &self,
+        id: ItemId,
+        area: aven_core::screenshot::Area,
+        done: aven_core::ports::engine::ScreenshotDone,
+    ) {
+        self.screenshots.lock().unwrap().push((id, area));
+        let answer = self.screenshot_answer.lock().unwrap().clone();
+        done(answer.unwrap_or(Err(aven_core::screenshot::Refusal::Failed)));
+    }
+    fn reader_mode(
+        &self,
+        id: ItemId,
+        action: aven_core::reader_mode::Action,
+        look: aven_core::reader_mode::Look,
+        close: String,
+        done: aven_core::ports::engine::ReaderDone,
+    ) {
+        self.reader.lock().unwrap().push((id, action, look, close));
+        done(aven_core::reader_mode::State::Open);
+    }
+    fn set_reader_look(&self, look: aven_core::reader_mode::Look) {
+        self.reader_looks.lock().unwrap().push(look);
     }
     fn prepare_profile(&self, partition: Partition) {
         let kind = match partition {
@@ -2726,6 +2778,7 @@ mod onboarding;
 mod operations;
 mod page_permissions;
 mod page_source;
+mod page_tools;
 mod persistence;
 mod presentation;
 mod private;
