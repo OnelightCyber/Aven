@@ -1,24 +1,44 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { holdChromeModal } from "$domain/surface";
-  import { LAUNCH, nameWidth, plan } from "../lib/plan";
+  import { pictureSource, scene } from "$shared/sky";
+  import type { LaunchOrder } from "../lib/launch.worker";
+  import { LAUNCH, openingAt } from "../lib/plan";
 
   /**
-   * The name forming out of scattered dots as the window shows. It is drawn
-   * before the window is revealed, holding still, and runs once `running`
-   * says the window is on screen. Pages are native views above the chrome,
-   * so they are held off the screen while it plays, then let through. A
-   * click or a key ends it at once.
+   * The name forming out of the sky's own dots as the window shows, the way
+   * the welcome draws it. It is laid out before the window is revealed and
+   * runs once `running` says the window is on screen. Pages are native views
+   * above the chrome, so they are held off the screen while it plays, then let
+   * through. A click or a key ends it at once.
    */
   let { running, onfade, ondone }: { running: boolean; onfade: () => void; ondone: () => void } =
     $props();
 
-  const width = nameWidth(window.innerWidth);
-  const { height, dots } = plan(width);
+  let width = $state(window.innerWidth);
+  let height = $state(window.innerHeight);
+  const density = window.devicePixelRatio || 1;
+  // More than two device pixels a pixel shows in no dot this small.
+  const fine = Math.min(2, density);
+  let sky = $derived(scene());
+  const opening = openingAt(window.innerWidth, window.innerHeight, density);
+  // A window that takes its size only as it shows carries the scene with it.
+  let grow = $derived(
+    opening
+      ? Math.max(1, (width * 1.04) / opening.page.width, (height * 1.04) / opening.page.height)
+      : 1,
+  );
+
+  let skyCanvas = $state<HTMLCanvasElement>();
+  let airCanvas = $state<HTMLCanvasElement>();
   let fading = $state(false);
   let release: (() => void) | null = holdChromeModal();
+  let thread: Worker | null = null;
   const timers: ReturnType<typeof setTimeout>[] = [];
   let ended = false;
+
+  const order = (message: LaunchOrder, moved: (OffscreenCanvas | ImageBitmap)[] = []) =>
+    thread?.postMessage(message, moved);
 
   function fade() {
     if (fading) return;
@@ -30,13 +50,61 @@
     if (ended) return;
     ended = true;
     fade();
-    release?.();
-    release = null;
+    leave();
     ondone();
   }
 
+  function leave() {
+    for (const timer of timers) clearTimeout(timer);
+    thread?.terminate();
+    thread = null;
+    release?.();
+    release = null;
+  }
+
+  onMount(() => {
+    if (!opening || !skyCanvas || !airCanvas) return end();
+    try {
+      thread = new Worker(new URL("../lib/launch.worker.ts", import.meta.url), { type: "module" });
+      // Without its thread there is nothing to see, so nothing is waited for.
+      thread.addEventListener("error", end, { once: true });
+      const ink = getComputedStyle(airCanvas).getPropertyValue("--sky-ink").trim() || "#fff";
+      const canvases = [skyCanvas, airCanvas].map((canvas) => canvas.transferControlToOffscreen());
+      order(
+        {
+          kind: "stage",
+          opening,
+          sky: canvases[0]!,
+          air: canvases[1]!,
+          density: fine,
+          ink,
+        },
+        canvases,
+      );
+    } catch {
+      return end();
+    }
+  });
+
+  // Again when a space puts its own theme on before the window shows.
   $effect(() => {
-    if (!running) return;
+    const wanted = sky;
+    void (async () => {
+      const image = new Image();
+      image.src = pictureSource(wanted);
+      await image.decode();
+      const picture = await createImageBitmap(image);
+      image.src = "";
+      if (thread && wanted === sky) order({ kind: "picture", scene: wanted, picture }, [picture]);
+      else picture.close();
+    })().catch(() => {
+      // The name still forms, over the sky's own paper.
+    });
+  });
+
+  $effect(() => {
+    if (!running || ended) return;
+    order({ kind: "play" });
     timers.push(setTimeout(fade, LAUNCH.fadeAt), setTimeout(end, LAUNCH.doneAt));
     window.addEventListener("pointerdown", end, true);
     window.addEventListener("keydown", end, true);
@@ -46,37 +114,39 @@
     };
   });
 
-  onDestroy(() => {
-    for (const timer of timers) clearTimeout(timer);
-    release?.();
-    release = null;
-  });
+  onDestroy(leave);
 </script>
 
-<div
-  class="launch"
-  class:running
-  class:fading
-  aria-hidden="true"
-  style:--land="{LAUNCH.land}ms"
-  style:--glint="{LAUNCH.glint}ms"
-  style:--fade="{LAUNCH.fade}ms"
->
-  <div class="name" style:width="{width}px" style:height="{height}px">
-    {#each dots as dot (dot.key)}
-      <span
-        class="dot"
-        style:left="{dot.left}px"
-        style:top="{dot.top}px"
-        style:width="{dot.size}px"
-        style:height="{dot.size}px"
-        style:--dx="{dot.dx}px"
-        style:--dy="{dot.dy}px"
-        style:--delay="{dot.delay}ms"
-        style:--glint-at="{dot.glint}ms"><span class="core"></span></span
-      >
-    {/each}
-  </div>
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} />
+
+<div class="launch" class:fading aria-hidden="true" data-sky={sky} style:--fade="{LAUNCH.fade}ms">
+  {#if opening}
+    <div
+      class="page"
+      style:width="{opening.page.width}px"
+      style:height="{opening.page.height}px"
+      style:scale={grow}
+    >
+      <canvas
+        class="sky"
+        bind:this={skyCanvas}
+        width={opening.sky.frame.columns}
+        height={opening.sky.frame.rows}
+        style:width="{opening.sky.width}px"
+        style:height="{opening.sky.height}px"
+      ></canvas>
+      <canvas
+        class="air"
+        bind:this={airCanvas}
+        width={Math.ceil(opening.air.w * fine)}
+        height={Math.ceil(opening.air.h * fine)}
+        style:left="{opening.air.x}px"
+        style:top="{opening.air.y}px"
+        style:width="{opening.air.w}px"
+        style:height="{opening.air.h}px"
+      ></canvas>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -86,72 +156,29 @@
     inset: 0;
     z-index: 2147483000;
     display: grid;
-    place-items: center;
-    background: var(--color-chrome);
+    place-content: center;
+    overflow: hidden;
+    background: var(--sky-paper);
   }
 
-  .name {
+  .page {
     position: relative;
-    translate: 0 -4vh;
   }
 
-  /* Translate, scale and opacity only, one animation an element: the
-     compositor then moves every dot itself, so the startup work running
-     beside it cannot hold a frame. Two animations of the same property on
-     one element are refused by the compositor and fall back to the main
-     thread, which is why the glint is on the dot's core. Nothing here asks
-     the graphics driver for a program it lacks. */
-  .dot {
+  canvas {
     position: absolute;
-    opacity: 0;
   }
 
-  .core {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: var(--color-text);
+  /* One dot of the print is a whole number of device pixels. */
+  .sky {
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    image-rendering: pixelated;
   }
 
-  .running .dot {
-    animation: form var(--land) cubic-bezier(0.16, 1, 0.3, 1) var(--delay) both;
-  }
-
-  .running .core {
-    animation: glint var(--glint) ease-out var(--glint-at) both;
-  }
-
+  /* Opacity and scale only: the compositor plays it beside the startup work. */
   .fading {
     animation: fade var(--fade) cubic-bezier(0.4, 0, 1, 1) both;
-  }
-
-  @keyframes form {
-    0% {
-      translate: var(--dx) var(--dy);
-      opacity: 0;
-      scale: 0.3;
-    }
-
-    55% {
-      opacity: 1;
-    }
-
-    100% {
-      translate: 0 0;
-      opacity: 0.9;
-      scale: 1;
-    }
-  }
-
-  @keyframes glint {
-    0%,
-    100% {
-      scale: 1;
-    }
-
-    40% {
-      scale: 1.5;
-    }
   }
 
   @keyframes fade {
