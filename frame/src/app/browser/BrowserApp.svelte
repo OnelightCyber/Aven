@@ -144,8 +144,14 @@
     );
   });
   // The name forming as the window shows: drawn still before the reveal,
-  // running once the window is on screen, gone after its second.
+  // running once the window is on screen, gone once it has been read.
   let launch = $state<"off" | "armed" | "running">("off");
+  const wantsLaunch = () =>
+    launchWanted({
+      enabled: preferences.value("ui.launch-animation") !== "false",
+      reducedMotion: reducedMotion(),
+      game: gameMode(),
+    });
 
   onMount(() => {
     let disposed = false;
@@ -188,13 +194,19 @@
     if (!IS_MAC) void layout.init();
     document.addEventListener("keydown", handleKeydown);
 
+    // The cover goes up as soon as the choice and the theme are known, while
+    // the rest still loads: the window's first frame is then its sky, never
+    // the bare interface behind it.
+    const coverReady = Promise.all([preferencesReady, themeReady]).then(() => {
+      if (!disposed && wantsLaunch()) launch = "armed";
+    });
+
     void (async () => {
       try {
         await Promise.all([
+          coverReady,
           toolsReady,
           browserPageReady,
-          preferencesReady,
-          themeReady,
           runtimeReady,
           extensionsReady,
           pagePermissionsReady,
@@ -206,18 +218,10 @@
         if (disposed) return;
         await applyLanguage(preferences.value("ui.language"));
         if (disposed) return;
-        if (
-          launchWanted({
-            enabled: preferences.value("ui.launch-animation") !== "false",
-            reducedMotion: reducedMotion(),
-            game: gameMode(),
-          })
-        ) {
-          launch = "armed";
-          // Drawn before native reveals the window, so it opens on the cover.
-          await tick();
-          if (disposed) return;
-        }
+        // A game may have come in front since.
+        if (launch === "armed" && !wantsLaunch()) launch = "off";
+        await tick();
+        if (disposed) return;
 
         // A hidden native window can suspend animation frames indefinitely.
         // Resolve style/layout synchronously before admitting native reveal.
@@ -230,6 +234,7 @@
         if (launch === "armed") launch = "running";
         else motion.reveal();
       } catch {
+        launch = "off";
         // Native owns the fail-closed watchdog. Keep attacker-controlled page
         // data and native internals out of this static diagnostic.
         console.error("trusted UI initialization failed");
