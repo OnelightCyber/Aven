@@ -62,6 +62,12 @@ jobs:
           cargo nextest run --workspace --exclude aven-desktop --locked --retries 2 --no-fail-fast
           -E 'not (test(/^platform::windows::native_storage::work::tests::/)
           or (package(aven-store) and test(/^(hub::agent_work|actor::tests::work_journal_|hub::work_document::runtime_store::tests::approved_deadline_)/)))'
+      # These tests need the desktop's features, which the run above leaves
+      # off since it excludes the desktop: without them they are skipped.
+      - run: >-
+          cargo nextest run --locked --retries 2 --no-fail-fast --lib
+          -p aven-work-composition --features aven-work-composition/durable-runtime
+          -p aven-agentic -p aven-page-assist
       - run: cargo test --locked --manifest-path desktop/windows-log-tests/Cargo.toml
 
   package:
