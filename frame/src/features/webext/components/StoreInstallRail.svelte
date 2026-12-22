@@ -5,6 +5,7 @@
   import { surface } from "$domain/surface";
   import { webext } from "$domain/webext";
   import Icon from "$shared/ui/Icon";
+  import LoadingRing from "$shared/ui/LoadingRing";
   import * as m from "$shared/i18n/messages";
 
   let listedId = $derived(
@@ -71,7 +72,7 @@
     }}
   >
     {#if busy}
-      <span class="spinner" aria-hidden="true"></span>
+      <span class="spinner"><LoadingRing /></span>
     {:else}
       <Icon icon={Download01Icon} size={16} />
     {/if}
@@ -109,25 +110,7 @@
   .spinner {
     width: 16px;
     height: 16px;
-    border-radius: var(--radius-capsule);
-    background: conic-gradient(from 0deg, transparent 20%, currentcolor);
-    mask: radial-gradient(farthest-side, transparent calc(100% - 2px), black calc(100% - 1.5px));
-    animation:
-      interface-fade var(--motion-fast) var(--ease-out) both,
-      install-orbit 0.9s linear infinite;
-  }
-
-  @keyframes install-orbit {
-    to {
-      rotate: 1turn;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spinner {
-      animation: none;
-      opacity: 0.6;
-    }
+    animation: interface-fade var(--motion-fast) var(--ease-out) both;
   }
 
   .install:hover:not(:disabled) {
