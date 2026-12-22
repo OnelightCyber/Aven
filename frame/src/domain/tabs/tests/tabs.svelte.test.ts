@@ -20,6 +20,8 @@ const harness = vi.hoisted(() => {
     tabsBootstrap: vi.fn(async () => {
       order.push("bootstrap");
     }),
+    tabMenuPopup: vi.fn(),
+    folderMenuPopup: vi.fn(async () => true),
   };
 });
 
@@ -42,7 +44,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     sidebarSetWidth: vi.fn(),
     tabDragOver: vi.fn(),
     tabDrop: vi.fn(),
-    tabMenuPopup: vi.fn(),
+    tabMenuPopup: harness.tabMenuPopup,
+    folderMenuPopup: harness.folderMenuPopup,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -170,6 +173,84 @@ describe("Svelte tab state lifecycle", () => {
     expect(state.takeMenuTargetUrl()).toBe("https://b.example/");
     expect(state.takeMenuTargetUrl()).toBeNull();
     state.dispose();
+  });
+
+  it("offers a tab the other folders, and none to a kept one", async () => {
+    const state = await import("../tabs.svelte");
+    await state.init();
+    const folder = (id: string, name: string): ItemsState["nodes"][number] => ({
+      id,
+      parent_id: null,
+      section: "today",
+      kind: { type: "folder", name, collapsed: false },
+    });
+    const node = (
+      id: string,
+      section: "favorites" | "today",
+      parent_id: string | null = null,
+    ): ItemsState["nodes"][number] => ({
+      id,
+      parent_id,
+      section,
+      kind: { type: "tab", tab_id: id },
+    });
+    harness.listeners.items?.({
+      payload: {
+        projection_revision: revision(2),
+        profile: { id: "profile-a", name: "Personal", kind: "default" },
+        spaces: [spaceFixture("space-a", "Main")],
+        active_space_id: "space-a",
+        nodes: [
+          node("kept", "favorites"),
+          folder("trip", "Trip"),
+          node("in", "today", "trip"),
+          folder("work", "Work"),
+          node("out", "today"),
+        ],
+        tabs: [tab("kept", 2), tab("in", 2), tab("out", 2)],
+        active: "in",
+        split_group: null,
+      },
+    });
+    const offered = (id: string) => {
+      state.openTabMenu(id, 1, 2);
+      return harness.tabMenuPopup.mock.lastCall?.[3];
+    };
+    expect(offered("in")).toMatchObject({
+      can_folder: true,
+      in_folder: true,
+      folders: [{ id: "work", name: "Work" }],
+      duplicates: false,
+    });
+    expect(offered("out")).toMatchObject({
+      can_folder: true,
+      in_folder: false,
+      folders: [
+        { id: "trip", name: "Trip" },
+        { id: "work", name: "Work" },
+      ],
+    });
+    expect(offered("kept")).toMatchObject({ can_folder: false, in_folder: false, folders: [] });
+    expect(state.folderOf("in")).toBe("trip");
+    expect(state.folderOf("out")).toBeNull();
+    state.dispose();
+  });
+
+  it("remembers the folder a menu was opened on once, and none that did not open", async () => {
+    const state = await import("../tabs.svelte");
+    const context = { collapsed: false, up: true, down: true, empty: false };
+    state.openFolderMenu("trip", 1, 2, context);
+    await Promise.resolve();
+    expect(state.takeMenuFolder()).toBe("trip");
+    expect(state.takeMenuFolder()).toBeNull();
+    harness.folderMenuPopup.mockResolvedValueOnce(false);
+    state.openFolderMenu("trip", 1, 2, context);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state.takeMenuFolder()).toBeNull();
+    harness.folderMenuPopup.mockRejectedValueOnce(new Error("transport"));
+    state.openFolderMenu("trip", 1, 2, context);
+    await vi.waitFor(() => expect(state.takeMenuFolder()).toBeNull());
   });
 
   it("publishes presentation state inside the synchronous Svelte flush", async () => {
