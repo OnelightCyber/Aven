@@ -351,6 +351,7 @@ pub(crate) struct FakeEngine {
     engine_ready: Mutex<Vec<Option<Partition>>>,
     reputation_checking: Mutex<Vec<bool>>,
     read_aloud: Mutex<Vec<(ItemId, aven_core::read_aloud::Action)>>,
+    read_aloud_answer: Mutex<Option<aven_core::read_aloud::State>>,
     media_capture_stops: Mutex<Vec<(ItemId, NavigationPresentationId)>>,
     navigation_requests: Mutex<Vec<NavigationRequestId>>,
     zoom_requests: Mutex<Vec<(ItemId, f64, ZoomRequestId)>>,
@@ -431,6 +432,10 @@ impl FakeEngine {
             .load(std::sync::atomic::Ordering::Acquire)
     }
     /// Every reading aloud request the shell passed on, in order.
+    fn answer_read_aloud(&self, state: aven_core::read_aloud::State) {
+        *self.read_aloud_answer.lock().unwrap() = Some(state);
+    }
+
     fn read_aloud_calls(&self) -> Vec<(ItemId, aven_core::read_aloud::Action)> {
         self.read_aloud.lock().unwrap().clone()
     }
@@ -1168,7 +1173,8 @@ impl Engine for FakeEngine {
         done: aven_core::ports::engine::ReadAloudDone,
     ) {
         self.read_aloud.lock().unwrap().push((id, action));
-        done(aven_core::read_aloud::State::Speaking);
+        let answer = *self.read_aloud_answer.lock().unwrap();
+        done(answer.unwrap_or(aven_core::read_aloud::State::Speaking));
     }
     fn prepare_profile(&self, partition: Partition) {
         let kind = match partition {
