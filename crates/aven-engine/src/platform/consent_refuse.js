@@ -95,6 +95,18 @@
     "全部拒絕",
   ]);
 
+  // A page asking whether an app may use an account says "consent" and
+  // "decline" too, and refusing there refuses the person's own sign-in. So a
+  // banner must speak of what it is about, and such a page is left alone.
+  const ABOUT = /cookie|gdpr|rgpd|dsgvo|lgpd|куки|クッキー|쿠키/i;
+  const AUTHORIZES = /[?&](?:client_id|redirect_uri|response_type|consent_challenge)=/i;
+
+  const about = (banner) =>
+    ABOUT.test(banner.id) ||
+    ABOUT.test(banner.getAttribute("class") || "") ||
+    ABOUT.test(banner.getAttribute("aria-label") || "") ||
+    ABOUT.test((banner.textContent || "").slice(0, 8000));
+
   const shown = (element) => {
     if (!(element instanceof HTMLElement) || element.hasAttribute("disabled")) return false;
     const box = element.getBoundingClientRect();
@@ -115,9 +127,11 @@
   };
 
   const worded = () => {
+    if (AUTHORIZES.test(location.search)) return null;
     let seen = 0;
     for (const banner of document.querySelectorAll(BANNERS)) {
       if (++seen > 40) break;
+      if (!about(banner)) continue;
       let buttons = 0;
       for (const button of banner.querySelectorAll("button,[role='button'],a")) {
         if (++buttons > 30) break;
