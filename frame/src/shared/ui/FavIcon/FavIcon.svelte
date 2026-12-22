@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { IconSvgElement } from "@hugeicons/svelte";
   import Icon from "../Icon/Icon.svelte";
+  import LoadingRing from "../LoadingRing/LoadingRing.svelte";
 
   type Props = {
     /** Decoded 32x32 RGBA pixels, or null until they arrive. */
@@ -71,4 +72,5 @@
   {:else}
     <span class="favicon-blank"></span>
   {/if}
+  {#if loading}<span class="favicon-ring"><LoadingRing /></span>{/if}
 </span>
