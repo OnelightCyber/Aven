@@ -104,6 +104,10 @@ pub struct PersistedClosedTab {
     /// back by the release before, so a restart restores to the end.
     #[serde(skip)]
     pub position: Option<u32>,
+    /// The folder it was in, whose rows `position` then counts. For this run
+    /// only, for the same reason.
+    #[serde(skip)]
+    pub folder: Option<ItemId>,
 }
 
 pub fn snapshot(
@@ -416,6 +420,7 @@ fn canonical_recently_closed(
                 position: entry
                     .position
                     .filter(|position| (*position as usize) < MAX_SESSION_ITEMS),
+                folder: entry.folder,
             })
         })
         .take(MAX_RECENTLY_CLOSED_TABS)
@@ -649,6 +654,7 @@ mod tests {
                 session_id: None,
                 closed_at_ms: None,
                 position: None,
+                folder: None,
             })
             .collect::<Vec<_>>();
         recent.push(PersistedClosedTab {
@@ -660,6 +666,7 @@ mod tests {
             session_id: None,
             closed_at_ms: None,
             position: None,
+            folder: None,
         });
         recent.push(PersistedClosedTab {
             profile,
@@ -670,6 +677,7 @@ mod tests {
             session_id: None,
             closed_at_ms: None,
             position: None,
+            folder: None,
         });
 
         let state = snapshot_with_recently_closed(
@@ -706,6 +714,7 @@ mod tests {
             session_id: Some(ClosedSessionId::from(11)),
             closed_at_ms: Some(1_700_000_000_000),
             position,
+            folder: position.map(|_| ItemId::from(12)),
         };
         let state = snapshot_with_recently_closed(
             &profiles,
@@ -718,7 +727,7 @@ mod tests {
         );
         assert_eq!(state.recently_closed[0].position, Some(3));
         let written = serde_json::to_string(&state).unwrap();
-        assert!(!written.contains("position"));
+        assert!(!written.contains("position") && !written.contains("folder"));
         let read: SessionState = serde_json::from_str(&written).unwrap();
         assert_eq!(read.recently_closed, vec![record(None)]);
 
@@ -746,6 +755,7 @@ mod tests {
             session_id,
             closed_at_ms,
             position: None,
+            folder: None,
         };
         let same_id = ClosedSessionId::from(7);
         let state = snapshot_with_recently_closed(
