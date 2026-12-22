@@ -137,12 +137,50 @@ impl EngineHost {
         }
     }
 
+    /// Has the engine's own store ask to save passwords on every page already
+    /// open, or stop asking.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn apply_password_store(&self, asks: bool) {
+        for id in self.views.keys() {
+            self.apply_password_store_to(*id, asks);
+        }
+    }
+
+    /// The same for one page. A private window's never saves any.
+    #[cfg(target_os = "windows")]
+    pub(super) fn apply_password_store_to(&self, id: ItemId, asks: bool) {
+        use aven_core::ports::engine::Partition as Kept;
+        if let (Some(view), Some(Kept::Default(_) | Kept::Persistent(_))) =
+            (self.views.get(&id), self.partitions.get(&id))
+        {
+            if crate::page_forms::engine_autofill(&view.view, asks).is_err() {
+                eprintln!("engine: WebView2 password saving could not be changed");
+            }
+        }
+    }
+
+    /// Watches a new page's sign-ins and address forms. A private window's
+    /// are never watched: nothing of it is kept.
+    pub(super) fn watch_forms(&self, id: ItemId) {
+        #[cfg(target_os = "windows")]
+        use aven_core::ports::engine::Partition as Kept;
+        #[cfg(target_os = "windows")]
+        if let (Some(view), Some(Kept::Default(profile) | Kept::Persistent(profile))) =
+            (self.views.get(&id), self.partitions.get(&id))
+        {
+            crate::page_forms::watch(id, &view.view, *profile);
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = id;
+    }
+
     /// A latest-value layout can occupy an earlier main-loop queue position
     /// than a native view construction that was accepted later. Reconcile the
     /// newly-owned view against every stage's retained authoritative tree so
     /// it cannot remain absent from the exact layout until an unrelated future
     /// resize. On WebKitGTK this handoff also owns the first offscreen map.
     pub(super) fn finish_new_view_insertion(&mut self, id: ItemId, event_token: &Arc<AtomicBool>) {
+        self.watch_forms(id);
         #[cfg(target_os = "windows")]
         if crate::consent::wanted() {
             if let Some(view) = self.views.get(&id) {
