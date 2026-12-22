@@ -805,6 +805,7 @@ impl EngineHost {
                 .emit_for(event_token, EngineEvent::NavigationFailed { id, request });
             return;
         };
+        crate::clean_links::asked(url);
         if view.load_url(url).is_err() {
             view.navigation.fail_synchronous(epoch);
             // The engine's error text can carry the address.
