@@ -3,12 +3,8 @@
   import { tick, onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
   import { preferences } from "$domain/preferences";
-  import {
-    sections,
-    searchSettings,
-    shownSections,
-    type SettingsSection,
-  } from "../lib/settings-model";
+  import { sections, shownSections, type SettingsSection } from "../lib/settings-model";
+  import { searchSettings } from "../lib/settings-search";
   import * as state from "../lib/settings-state.svelte";
   import NewTabPage from "./sections/NewTabPage.svelte";
   import Icon from "$shared/ui/Icon";
