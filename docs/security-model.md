@@ -1571,6 +1571,22 @@ These inherited properties must not be overstated:
   missing interface or failed registration rejects the raw view or aborts
   privileged startup before the window is shown. Raw process-failure event registration
   is also mandatory rather than a best-effort observability hook.
+- A page that keeps the person from leaving is found by what it does: dialogs over the
+  full screen it took, dialogs opened by themselves again and again, the screen taken
+  back right after Escape, a leave question asked again after it was answered, Back
+  undone each time, or a history filled with itself. What the page says (a number to
+  call, an infection, a blocked computer, a security company's name) is read only once
+  it has done one of those, or has taken the pointer or the Escape key over the whole
+  screen as games do; it needs three of them at once, and never counts by itself. The
+  facts come from WebView2 and the view's DevTools channel; the text and the pointer
+  lock are read in an isolated world, so the page can neither report nor deny anything.
+  Nothing read leaves the engine: the shell is told only which tab. The engine then ends
+  the page's script, takes it out of full screen and closes each of its dialogs as it
+  opens, and the card naming it is drawn by the interface. No request of the page
+  replaces that card, and it stays when the page changes its own address. Leaving closes
+  the view and opens the last page of another site in a fresh one, or closes the tab, so
+  neither the page's history nor its scripts take part. A site can be trusted from the
+  card or the site menu, never from a private window's card.
 - Raw handlers install before the first content load. Privileged views start at the
   browser-generated exact `about:blank`; Tauri's IPC/document-start plumbing is already
   registered, but no bundled application asset or page script loads until all native
