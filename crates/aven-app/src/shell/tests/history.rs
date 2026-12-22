@@ -881,6 +881,30 @@ fn refused_visit_title_amendments_retry_until_the_window_expires() {
 }
 
 #[test]
+fn where_a_quick_redirection_leads_is_recorded_once_it_stays() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, screen, _queue) = browsed(store.clone());
+    let id = visit(&mut shell, &screen, "redirector.example");
+    let visited = || -> Vec<String> {
+        let visits = store.visits.lock().unwrap();
+        visits.clone()
+    };
+    let before = visited().len();
+    // Two steps within the second: only the one still showing counts.
+    navigate_and_commit(&mut shell, id, "step.example");
+    navigate_and_commit(&mut shell, id, "destination.example");
+    assert_eq!(visited().len(), before);
+    shell.handle(Command::VisitTitlesWake);
+    assert_eq!(visited()[before..], ["https://destination.example/"]);
+    // Once only, and nothing for a tab closed meanwhile.
+    shell.handle(Command::VisitTitlesWake);
+    navigate_and_commit(&mut shell, id, "closing.example");
+    shell.handle(Command::Close(id));
+    shell.handle(Command::VisitTitlesWake);
+    assert_eq!(visited().len(), before + 1);
+}
+
+#[test]
 fn pending_visit_titles_do_not_follow_navigation_or_closed_tabs() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, _queue) = browsed(store.clone());
