@@ -4,7 +4,7 @@ Notable changes to Aven. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.7 - 2026-12-22
 
 ### Added
 
@@ -44,56 +44,6 @@ Notable changes to Aven. The format follows
   that take the screen, open message after message or undo Back. It gives the
   screen back and offers a way out. Pages are checked on your computer and
   nothing is sent; you can trust a site, or turn this off.
-
-### Changed
-
-- The launch animation is the welcome screen's own: the name rises out of the
-  night sky's dots, or the day's under a light theme, holds a moment, then
-  gives way to the browser. It is drawn on a thread of its own, so the app
-  starting behind it does not make it stutter.
-- Searching a long history no longer sorts every page ever visited first.
-- Aven is back at full speed the moment you return to it from a game or
-  another app, instead of up to three seconds later.
-- Switching between spaces no longer takes the window's glass away and puts
-  it back, and a page just loaded is left alone for a moment before its
-  picture is taken for the tab switcher.
-- A window with many tabs hands its list to the interface faster.
-- The first page to load no longer freezes the window for a moment: the ring
-  that turns around its icon was the cause, and is drawn like the icons now.
-
-### Fixed
-
-- Importing passwords from a file never writes one sign-in over another: two
-  services on one address with different ports, entries without an address
-  and several passwords for one site are each kept, and a row without a
-  password no longer empties the one you had.
-- What you type in the launcher in a private window, or in one profile, no
-  longer comes back in another.
-- Refusing cookie banners leaves alone the pages where an app asks to use
-  your account, which could be declined for you.
-- A page reached through a quick redirection is in your history, and Back
-  leaves a cleaned redirection instead of falling into it again.
-- Closing the front half of a split view keeps the other half on screen.
-- Read aloud keeps its controls when you look at another tab, and stops when
-  another page is read instead.
-- A tab whose volume is back to full stays at full on its next page.
-- The home page opens over the settings or the history, not behind them.
-- A tab playing sound is never archived.
-- A column shown for a moment stays when you choose to keep it, the switches
-  for one site cannot show a choice that was not saved, and a bookmark that
-  could not be added says so.
-- The Windows installer's pictures and the macOS disk image's background show
-  Aven's name and its night sky.
-
-### Security
-
-- The WebView2 review of December 22 raises the security floor to
-  158.0.4370.33 and the recommended version to 159.0.4402.72.
-
-## 1.0.7 - 2026-11-25
-
-### Added
-
 - Clean links: tracking tags (utm_, fbclid, gclid and the like) come out of
   an address before its page opens and when you copy a link. Pages never
   need them; the rest of the address stays as it was. On unless turned off
@@ -125,10 +75,12 @@ Notable changes to Aven. The format follows
   and search engine, encrypted on the device with a key derived from a code
   you type on the other device (Settings, General). The relay never sees
   the code, the key or anything readable.
-- A launch animation: the name forms out of its dots as the window opens,
-  holds a moment, then gives way to the browser. A click or a key skips it;
-  it never plays with reduced motion or in game mode, and it can be turned
-  off (Settings, Appearance).
+- A launch animation, the welcome screen's own: the name rises out of the night
+  sky's dots, or the day's under a light theme, holds a moment, then gives way
+  to the browser. It is drawn on a thread of its own, so the app starting
+  behind it does not make it stutter. A click or a key skips it; it never plays
+  with reduced motion or in game mode, and it can be turned off (Settings,
+  Appearance).
 - A [roadmap](ROADMAP.md).
 - A [privacy page](PRIVACY.md) listing every connection Aven makes on its
   own, what it sends and how to turn it off, and a
@@ -145,6 +97,15 @@ Notable changes to Aven. The format follows
 
 ### Changed
 
+- Searching a long history no longer sorts every page ever visited first.
+- Aven is back at full speed the moment you return to it from a game or
+  another app, instead of up to three seconds later.
+- Switching between spaces no longer takes the window's glass away and puts
+  it back, and a page just loaded is left alone for a moment before its
+  picture is taken for the tab switcher.
+- A window with many tabs hands its list to the interface faster.
+- The first page to load no longer freezes the window for a moment: the ring
+  that turns around its icon was the cause, and is drawn like the icons now.
 - Agents that run through Claude Code answer sooner: the run for the next
   step starts while Aven carries out the tools asked for, the answer is
   taken as soon as it is written, and the part of the conversation a step
@@ -162,6 +123,27 @@ Notable changes to Aven. The format follows
 
 ### Fixed
 
+- Importing passwords from a file never writes one sign-in over another: two
+  services on one address with different ports, entries without an address
+  and several passwords for one site are each kept, and a row without a
+  password no longer empties the one you had.
+- What you type in the launcher in a private window, or in one profile, no
+  longer comes back in another.
+- Refusing cookie banners leaves alone the pages where an app asks to use
+  your account, which could be declined for you.
+- A page reached through a quick redirection is in your history, and Back
+  leaves a cleaned redirection instead of falling into it again.
+- Closing the front half of a split view keeps the other half on screen.
+- Read aloud keeps its controls when you look at another tab, and stops when
+  another page is read instead.
+- A tab whose volume is back to full stays at full on its next page.
+- The home page opens over the settings or the history, not behind them.
+- A tab playing sound is never archived.
+- A column shown for a moment stays when you choose to keep it, the switches
+  for one site cannot show a choice that was not saved, and a bookmark that
+  could not be added says so.
+- The Windows installer's pictures and the macOS disk image's background show
+  Aven's name and its night sky.
 - The README said Aven contacts no server. Microsoft Defender SmartScreen,
   on unless turned off, checks the sites you open with Microsoft, and sync
   goes through Aven's relay; both are now said, with the rest, in
@@ -170,6 +152,11 @@ Notable changes to Aven. The format follows
   now what Aven holds in memory, the figure Windows' Task Manager adds up
   for the same processes. It used to count everything Aven's processes had
   asked for, touched or not, and read well above what Windows showed.
+
+### Security
+
+- The WebView2 review of December 22 raises the security floor to
+  158.0.4370.33 and the recommended version to 159.0.4402.72.
 
 ## 1.0.6 - 2026-11-20
 
