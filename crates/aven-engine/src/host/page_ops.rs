@@ -32,6 +32,21 @@ fn saveable_source(read: Option<(String, bool)>) -> Option<String> {
 }
 
 impl EngineHost {
+    /// The browser's own handle on the page `id` shows. None for a page
+    /// that is asleep: nothing is asked of it until it is back.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn shown_page(
+        &self,
+        id: ItemId,
+    ) -> Option<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2> {
+        use wry::WebViewExtWindows;
+        let view = self
+            .views
+            .get(&id)
+            .filter(|_| !self.dormant.contains(&id))?;
+        Some(view.view.webview())
+    }
+
     pub(crate) fn zoom(&mut self, id: ItemId, scale: f64, request: ZoomRequestId) {
         let Some((permit, applied_scale, succeeded)) = self.views.get_mut(&id).map(|view| {
             let succeeded = view.zoom(scale).is_ok();
