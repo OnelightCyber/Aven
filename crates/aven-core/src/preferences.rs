@@ -63,6 +63,8 @@ pub const KEYS: &[&str] = &[
     "performance.after",
     "performance.memory",
     "performance.game-mode",
+    "performance.game-downloads",
+    "performance.game-notifications",
     "performance.battery-saver",
     PASSWORDS_OFFER,
     ADDRESSES_OFFER,
@@ -406,6 +408,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "time.track"
         | "performance.sleep"
         | "performance.game-mode"
+        | "performance.game-downloads"
+        | "performance.game-notifications"
         | "performance.battery-saver"
         | "updates.auto-check"
         | "privacy.smartscreen"
@@ -485,6 +489,14 @@ mod tests {
         }
         assert!(!value_allowed("performance.memory", "unlimited"));
         assert!(value_allowed("performance.sleep", "false"));
+        for key in [
+            "performance.game-downloads",
+            "performance.game-notifications",
+        ] {
+            assert!(KEYS.contains(&key));
+            assert!(value_allowed(key, "true") && value_allowed(key, "false"));
+            assert!(!value_allowed(key, "") && !value_allowed(key, "later"));
+        }
         assert!(value_allowed(
             "performance.exceptions",
             "example.com\nmail.example.org"
