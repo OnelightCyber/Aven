@@ -1,8 +1,8 @@
 //! What a page asks for that only the person can let through: opening a link
 //! in another application, a new tab the browser refused, saving a file, or
-//! signing in to the site; and a page that stopped responding. Each waits on its tab, in
-//! chrome the page cannot draw over, until answered or until the tab commits
-//! another document.
+//! signing in to the site; and a page that stopped responding or keeps the
+//! person from leaving. Each waits on its tab, in chrome the page cannot draw
+//! over, until answered or until the tab commits another document.
 
 use super::*;
 use crate::PageRequestDecision;
@@ -179,6 +179,14 @@ impl Shell {
         }
     }
 
+    /// Refuses the sign-in the tab waits for, if any.
+    pub(super) fn refuse_http_auth(&mut self, id: ItemId) {
+        if let Some(request) = self.http_auth_prompt(id) {
+            let _ = self.items.take_page_request(id);
+            let _ = self.engine.answer_http_auth(id, request, None);
+        }
+    }
+
     fn http_auth_prompt(&self, id: ItemId) -> Option<u32> {
         match self.items.tab(id)?.page_request.as_deref()? {
             PageRequest::HttpAuth(prompt) => Some(prompt.request),
@@ -309,6 +317,8 @@ impl Shell {
                     ),
                 }
             }
+            (PageRequest::Holding, PageRequestDecision::Allow) => self.leave_holding_page(id),
+            (PageRequest::Holding, _) => self.stay_on_holding_page(id),
             (_, PageRequestDecision::Dismiss) | (PageRequest::Popup { url: None }, _) => {
                 operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
             }
@@ -342,6 +352,7 @@ impl Shell {
                 self.set_app_link_site(profile, site.clone(), url.scheme().to_owned(), true)
             }),
             PageRequest::Popup { .. } => self.allow_popups_for_tab(id),
+            PageRequest::Holding => self.trust_holding_site(id),
             _ => true,
         }
     }
