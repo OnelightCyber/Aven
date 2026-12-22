@@ -4580,7 +4580,8 @@ mod tests {
             .headers()
             .get(OPENAI_CLIENT_REQUEST_ID_HEADER)
             .expect("client request id");
-        assert_eq!(request_id.as_bytes().len(), 54);
+        // The name and version, then a SHA-256 digest in unpadded base64.
+        assert_eq!(request_id.as_bytes().len(), "aven-v1-".len() + 43);
         assert_ne!(
             request_id,
             &openai_client_request_id(call, ProviderRequestPhase::InputTokens)
