@@ -406,6 +406,9 @@ pub enum Command {
     /// The network limit, in megabits per second, the profile of the game in
     /// front sets; `None` keeps the one set for every game.
     SetGameNetworkLimit(Option<u32>),
+    /// Whether the downloads under way wait for the game in front. Lifted
+    /// once the game is gone for good, not on a short look elsewhere.
+    HoldDownloadsForGame(bool),
     Focus(aven_ipc::FocusControl),
     /// The running focus session reached its next change.
     FocusWake,
