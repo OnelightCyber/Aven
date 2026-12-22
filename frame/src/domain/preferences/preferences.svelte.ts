@@ -96,6 +96,8 @@ const defaults = {
   "privacy.streamer-mode": "false",
   "privacy.streamer-auto": "true",
   "privacy.cookie-banners-except": "",
+  "privacy.scam-guard": "true",
+  "privacy.scam-guard-except": "",
   "ui.force-dark-except": "",
   "ui.setups": "",
 } as const;
