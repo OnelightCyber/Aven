@@ -133,6 +133,23 @@ impl Shell {
         })
     }
 
+    /// `keyboard_tabs` without what a folded folder hides, which is all of
+    /// its tabs but `also`: stepping through the tabs follows what the
+    /// sidebar shows.
+    pub(super) fn shown_tabs(&self, space: SpaceId, also: Option<ItemId>) -> Vec<ItemId> {
+        let mut tabs = self.keyboard_tabs(space);
+        tabs.retain(|id| Some(*id) == also || !self.folded_away(*id));
+        tabs
+    }
+
+    /// Whether the folder a tab is in is folded.
+    pub(super) fn folded_away(&self, id: ItemId) -> bool {
+        self.items
+            .get(id)
+            .and_then(|item| item.parent)
+            .is_some_and(|folder| self.folder_collapsed(folder))
+    }
+
     fn placement_tabs(&self, placement: Placement) -> Vec<ItemId> {
         let mut ordered = Vec::new();
         let mut pending: Vec<ItemId> = self.items.roots(placement).iter().rev().copied().collect();
