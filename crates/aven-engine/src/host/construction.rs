@@ -333,6 +333,9 @@ impl EngineHost {
             }
             self.partitions.insert(id, partition);
             self.views.insert(id, spare.view);
+            // The choice may have changed since the spare was made.
+            #[cfg(target_os = "windows")]
+            self.apply_password_store_to(id, !crate::page_forms::keeps_passwords());
             self.finish_new_view_insertion(id, &event_token);
             return;
         }
@@ -2423,19 +2426,11 @@ impl EngineHost {
                 return None;
             }
             // WebView2's own password and form autofill, saved in this
-            // profile's data folder, until Aven has its own manager.
-            // Private tabs and agent views keep it off.
+            // profile's data folder. It asks to save passwords only while
+            // Aven's vault does not. Private tabs and agent views keep it
+            // off.
             if !matches!(partition, Partition::Ephemeral(_))
-                && unsafe { view.webview().Settings() }
-                    .and_then(|settings| {
-                        windows_core::Interface::cast::<
-                            webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings4,
-                        >(&settings)
-                    })
-                    .and_then(|settings| unsafe {
-                        settings.SetIsPasswordAutosaveEnabled(true)?;
-                        settings.SetIsGeneralAutofillEnabled(true)
-                    })
+                && crate::page_forms::engine_autofill(&view, !crate::page_forms::keeps_passwords())
                     .is_err()
             {
                 eprintln!("engine: WebView2 autofill could not be enabled");
