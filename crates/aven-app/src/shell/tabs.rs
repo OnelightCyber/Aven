@@ -570,6 +570,7 @@ impl Shell {
             };
             self.recent_tabs.forget(item);
             self.tab_previews.forget(item);
+            self.trails.forget(item);
             self.reading.take_if(|reading| reading.is_of(item));
             self.sources.retain(|held| held != item);
             if let Some(profile) = self.profile_of_item(item) {
