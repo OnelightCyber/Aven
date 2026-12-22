@@ -8,6 +8,8 @@
     selectedIds = [],
     splitting,
     closable = true,
+    depth = 0,
+    folder = null,
     motionKey,
     class: className = "",
     onSelect,
@@ -23,6 +25,9 @@
     selectedIds?: readonly string[];
     splitting: boolean;
     closable?: boolean;
+    depth?: number;
+    /** The folder it is in. */
+    folder?: string | null;
     motionKey?: string;
     class?: string;
     onSelect: (id: string, event: MouseEvent) => void;
@@ -43,6 +48,8 @@
 -->
 <li
   data-motion-key={motionKey}
+  data-parent-folder={folder ?? undefined}
+  style:margin-inline-start={depth > 0 ? `${Math.min(depth, 8) * 13}px` : undefined}
   class={[
     "overflow-hidden rounded-row transition-[box-shadow] duration-[var(--motion-fast)]",
     className,
