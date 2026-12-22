@@ -2258,6 +2258,23 @@ fn harden_privileged_headers(headers: &mut tauri::http::HeaderMap) {
     headers.insert("X-Frame-Options", HeaderValue::from_static("DENY"));
 }
 
+/// Above this many bytes a projection is handed over as text to parse. The
+/// engine reads JSON several times faster than the same thing written as a
+/// program, and the list of a window with many tabs goes on every switch.
+const PARSED_PROJECTION_BYTES: usize = 10 * 1024;
+
+fn projection_script(event: &str, payload: &str) -> Result<String, serde_json::Error> {
+    if payload.len() < PARSED_PROJECTION_BYTES {
+        return Ok(format!(
+            "window.dispatchEvent(new CustomEvent({event},{{detail:{payload}}}));"
+        ));
+    }
+    let text = serde_json::to_string(payload)?;
+    Ok(format!(
+        "window.dispatchEvent(new CustomEvent({event},{{detail:JSON.parse({text})}}));"
+    ))
+}
+
 /// Delivers a projection directly to one privileged WebView. Generic Tauri
 /// event listening accepts a caller-selected target, so capabilities cannot
 /// stop a compromised panel from subscribing to the main window's events.
@@ -2276,7 +2293,10 @@ fn try_emit_to_privileged<T: Serialize>(
     let Some(window) = app.get_webview_window(label) else {
         return false;
     };
-    let script = format!("window.dispatchEvent(new CustomEvent({event},{{detail:{payload}}}));");
+    let Ok(script) = projection_script(&event, &payload) else {
+        diagnostic!("projection: failed to serialize privileged event");
+        return false;
+    };
     if let Err(error) = window.eval(&script) {
         diagnostic!("projection: delivery to {label} failed: {error}");
         return false;
@@ -8140,6 +8160,8 @@ pub fn run() {
                         }
                     }
                     tauri::WindowEvent::Focused(true) => {
+                        #[cfg(target_os = "windows")]
+                        game_mode::person_returned();
                         resize_shell.dispatch(Command::SetWindowFocused(true));
                         // Some window managers restore without a distinct
                         // resize notification. Wake content before it can be
@@ -8478,6 +8500,21 @@ mod frame_sources;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_long_projection_is_handed_over_as_text_and_reads_back_the_same() {
+        let short = super::projection_script("\"aven:x\"", "{\"a\":1}").unwrap();
+        assert!(short.contains("{detail:{\"a\":1}}"), "{short}");
+
+        let title = format!("\"quoted\" \\ </script> \u{2028}{}", "é".repeat(6 * 1024));
+        let payload = serde_json::to_string(&serde_json::json!({ "title": title })).unwrap();
+        let long = super::projection_script("\"aven:x\"", &payload).unwrap();
+        let text = long
+            .split_once("JSON.parse(")
+            .and_then(|(_, rest)| rest.strip_suffix(")}));"))
+            .expect("handed over as text");
+        let read: String = serde_json::from_str(text).unwrap();
+        assert_eq!(read, payload);
+    }
 
     #[test]
     fn shortcut_ipc_reads_omit_retired_entries() {
