@@ -702,6 +702,22 @@ fn scoped_launcher_actions_cross_the_real_operation_admission_boundary() {
 }
 
 #[test]
+fn a_later_load_starts_the_wait_for_its_picture_again() {
+    let queue = CommandQueue::new();
+    let now = std::time::Instant::now();
+    queue.schedule_loaded_preview(now);
+    queue.schedule_loaded_preview(now + std::time::Duration::from_millis(80));
+    assert!(matches!(
+        queue.wait_for_timer(now + std::time::Duration::from_secs(60)),
+        TimerWake::LoadedPreview
+    ));
+    assert!(now.elapsed() >= std::time::Duration::from_millis(80));
+    queue.stop_ticker();
+    queue.schedule_loaded_preview(now);
+    assert!(matches!(queue.wait_for_timer(now), TimerWake::Stopped));
+}
+
+#[test]
 fn visit_title_wakes_do_not_get_postponed_by_later_titles() {
     let queue = CommandQueue::new();
     let now = std::time::Instant::now();
