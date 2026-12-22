@@ -175,6 +175,40 @@ test("a private tab's blocked pop-up offers no lasting choice", async () => {
   expect(pageAnswers).toHaveBeenLastCalledWith("tab-1", 5, "allow");
 });
 
+function held(site: string | null) {
+  return render(PageRequestCard, {
+    tab: "tab-1",
+    serial: 5,
+    request: { kind: "holding", site },
+  });
+}
+
+test("a page that held the person offers the way out, and staying", async () => {
+  held("alert.example");
+  const card = page.getByRole("alertdialog", { name: "This page is trying to hold you here" });
+  await expect.element(card).toHaveTextContent("Don't call a number it shows");
+  await page.getByRole("button", { name: "Leave" }).click();
+  expect(pageAnswers).toHaveBeenLastCalledWith("tab-1", 5, "allow");
+  await page.getByRole("button", { name: "Stay" }).click();
+  expect(pageAnswers).toHaveBeenLastCalledWith("tab-1", 5, "dismiss");
+});
+
+test("a held page's site is trusted only by staying with the box ticked", async () => {
+  held("alert.example");
+  await page.getByRole("checkbox", { name: "Trust alert.example from now on" }).click();
+  await page.getByRole("button", { name: "Leave" }).click();
+  expect(pageAnswers).toHaveBeenLastCalledWith("tab-1", 5, "allow");
+  await page.getByRole("button", { name: "Stay" }).click();
+  expect(pageAnswers).toHaveBeenLastCalledWith("tab-1", 5, "always_allow");
+});
+
+test("a page held in a private window offers no lasting trust", async () => {
+  held(null);
+  await expect.element(page.getByRole("checkbox")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Stay" }).click();
+  expect(pageAnswers).toHaveBeenLastCalledWith("tab-1", 5, "dismiss");
+});
+
 function download(overrides: Partial<Extract<PageRequestView, { kind: "download" }>> = {}) {
   const request: PageRequestView = {
     kind: "download",
