@@ -50,11 +50,10 @@ export function dotsPath(dots: readonly NameDot[]): string {
 }
 
 function nameDotsFresh(width: number, height: number, pitch = NAME_PITCH): NameDot[] {
-  if (typeof document === "undefined" || width <= 0 || height <= 0 || pitch <= 0) return [];
+  if (typeof OffscreenCanvas === "undefined" || width <= 0 || height <= 0 || pitch <= 0) return [];
   const fine = 4;
-  const off = document.createElement("canvas");
-  off.width = Math.ceil(width * fine);
-  off.height = Math.ceil(height * fine);
+  // Off the page, so the launch can draw the name on a thread of its own.
+  const off = new OffscreenCanvas(Math.ceil(width * fine), Math.ceil(height * fine));
   const context = off.getContext("2d", { willReadFrequently: true });
   if (!context) return [];
   context.scale(fine, fine);
