@@ -18,9 +18,9 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use wry::{WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
-struct Host(HWND);
+pub(super) struct Host(pub(super) HWND);
 impl Host {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         // The built-in window class needs no process-global registration.
         Self(unsafe {
             CreateWindowExW(
@@ -55,7 +55,7 @@ impl Drop for Host {
         let _ = unsafe { DestroyWindow(self.0) };
     }
 }
-fn until(mut ready: impl FnMut() -> bool) {
+pub(super) fn until(mut ready: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !ready() {
         assert!(Instant::now() < deadline, "native boundary timed out");
@@ -405,7 +405,11 @@ fn native_download_staging_and_media_capabilities() {
     }
 }
 
-fn protocol(view: &wry::WebView, method: &str, parameters: serde_json::Value) -> serde_json::Value {
+pub(super) fn protocol(
+    view: &wry::WebView,
+    method: &str,
+    parameters: serde_json::Value,
+) -> serde_json::Value {
     let result = Rc::new(RefCell::new(None));
     let reported = result.clone();
     let handler = webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
