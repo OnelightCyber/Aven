@@ -26,6 +26,7 @@
     selected = false,
     multiSelecting = false,
     depth = 0,
+    folder = null,
     closable = true,
     class: className = "",
     splitCandidate,
@@ -45,6 +46,8 @@
     selected?: boolean;
     multiSelecting?: boolean;
     depth?: number;
+    /** The folder it is in. */
+    folder?: string | null;
     closable?: boolean;
     class?: string;
     splitCandidate: boolean;
@@ -78,6 +81,7 @@
   data-plate
   data-aven-tab-id={tab.id}
   data-aven-tab-url={tab.url ?? ""}
+  data-parent-folder={folder ?? undefined}
   data-aven-projection-revision={tab.projection_revision}
   data-audio-host
   class={["browse-tab", grouped && "browse-tab-grouped", className]}
@@ -90,7 +94,7 @@
   <button
     type="button"
     class="tab-open"
-    style:padding-inline-start={`${indent}px`}
+    style:padding-inline-start={`calc(${indent}px + var(--nest-shift, 0px))`}
     aria-current={active ? "page" : undefined}
     aria-pressed={multiSelecting ? selected : undefined}
     aria-label={tabTitle(tab.title) || m.untitled_tab()}
