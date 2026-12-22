@@ -138,6 +138,39 @@ impl EngineHost {
         }
     }
 
+    /// Watches every page already open for keeping the person from leaving,
+    /// or stops.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn apply_scam_guard(&mut self, on: bool) {
+        for (id, view) in &mut self.views {
+            view.watch_for_scams(*id, &self.sink, on);
+        }
+    }
+
+    /// The sites the person trusts changed.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn apply_scam_guard_exceptions(&self) {
+        for watch in self
+            .views
+            .values()
+            .filter_map(|view| view.scam_watch.as_ref())
+        {
+            watch.trust_changed();
+        }
+    }
+
+    /// The person stays on a page that held them.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn leave_page_alone(&self, id: ItemId) {
+        if let Some(watch) = self
+            .views
+            .get(&id)
+            .and_then(|view| view.scam_watch.as_ref())
+        {
+            watch.leave_alone();
+        }
+    }
+
     /// Holds every page already open to the limit, or lifts it.
     #[cfg(target_os = "windows")]
     pub(crate) fn apply_network_limit(&self, kilobits_per_second: u32) {
@@ -195,6 +228,10 @@ impl EngineHost {
             if let Some(view) = self.views.get(&id) {
                 crate::consent::apply(&view.view, true);
             }
+        }
+        #[cfg(target_os = "windows")]
+        if let Some(view) = self.views.get_mut(&id) {
+            view.watch_for_scams(id, &self.sink, crate::scam_guard::wanted());
         }
         // Before its first request: a new page never starts unlimited.
         #[cfg(target_os = "windows")]
