@@ -11,6 +11,7 @@
   import {
     COMPACT_WIDTH,
     effectiveWidth,
+    expandBriefly,
     fullColumnShown,
     holdShown,
     isCompact,
@@ -104,6 +105,11 @@
   // while the column is put away comes out on the card instead.
   $effect(() => {
     holdShown(navigating || inWork);
+  });
+  // Settings' sections are words: a person who keeps the rail gets the whole
+  // column for as long as they are open.
+  $effect(() => {
+    if (navigating && isCompact()) return untrack(() => expandBriefly({ fullColumn: true }));
   });
 
   // Hidden, the column waits off to the side, beneath the page, and comes
