@@ -86,11 +86,20 @@ impl EngineHost {
             return done(aven_core::read_aloud::State::Unavailable);
         };
         let core = view.view.webview();
-        crate::devtools::call(
+        let answered = move |answer: Option<String>| {
+            done(crate::read_aloud::state_of(answer.as_deref()));
+        };
+        if !matches!(action, aven_core::read_aloud::Action::Start { .. }) {
+            // One voice reads for the whole page, whichever world asked.
+            let parameters = crate::read_aloud::parameters(action, None);
+            return crate::devtools::call(&core, "Runtime.evaluate", &parameters, answered);
+        }
+        // An article the reader shows can only be seen from its world.
+        crate::devtools::evaluate_in(
             &core,
-            "Runtime.evaluate",
-            &crate::read_aloud::parameters(action),
-            move |answer| done(crate::read_aloud::state_of(answer.as_deref())),
+            crate::reader_mode::WORLD,
+            move |context| crate::read_aloud::parameters(action, Some(context)),
+            answered,
         );
     }
 
