@@ -6,9 +6,12 @@ const ENTRIES: usize = 16;
 const CACHE_BYTES: usize = 1024 * 1024 - 4096;
 const ENTRY_BYTES: usize = 80 * 1024;
 const FRESH: Duration = Duration::from_secs(30);
+/// How long after a load its page is left alone: a capture reads back the
+/// whole view, and right after the load is when the person starts scrolling.
+const SETTLED: Duration = Duration::from_millis(2500);
 /// WebView2 captures only a view on screen, and a switch hides the tab it
-/// leaves before its capture runs. There a tab is captured in front: when it
-/// finishes loading, once it is switched to, and when the switcher opens.
+/// leaves before its capture runs. There a tab is captured in front: a moment
+/// after it loads, once it is switched to, and when the switcher opens.
 pub(super) const CAPTURES_ONLY_ON_SCREEN: bool = cfg!(target_os = "windows");
 
 struct Preview {
@@ -143,20 +146,34 @@ impl Shell {
     }
 
     /// A tab that finished loading in front of the focused window is on
-    /// screen, the one moment a view that only captures there can be taken.
-    pub(super) fn capture_loaded_tab_preview(&mut self, tab: ItemId) {
-        if !CAPTURES_ONLY_ON_SCREEN {
-            return;
-        }
-        let Some(window) = self
+    /// screen, where a view that only captures there can be taken: once the
+    /// page has had a moment to itself.
+    pub(super) fn loaded_tab_preview_later(&mut self, tab: ItemId) {
+        let in_front = self
             .windows
             .focused()
-            .filter(|window| window.active == Some(tab))
-            .map(|window| window.id)
+            .is_some_and(|window| window.active == Some(tab));
+        if !CAPTURES_ONLY_ON_SCREEN || !in_front {
+            return;
+        }
+        if let Some(queue) = &self.self_queue {
+            queue.schedule_loaded_preview(Instant::now() + SETTLED);
+        }
+    }
+
+    /// Takes the page in front, unless it is loading again: that load's end
+    /// asks once more.
+    pub(super) fn capture_loaded_tab_preview(&mut self) {
+        let Some((window, tab)) = self
+            .windows
+            .focused()
+            .and_then(|window| Some((window.id, window.active?)))
         else {
             return;
         };
-        self.queue_tab_preview(window, tab, false);
+        if self.items.tab(tab).is_some_and(|tab| !tab.loading) {
+            self.queue_tab_preview(window, tab, false);
+        }
     }
 
     pub(super) fn capture_tab_preview(&mut self) {
