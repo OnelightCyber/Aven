@@ -86,6 +86,8 @@ model.
 
 - Vertical tabs in a sidebar, spaces, pinned tabs, previews
 - Split view: two pages side by side
+- Reader mode: the article alone, in the size, width and colors you like
+- Pictures of a page: what you see, a part you draw, or all of it
 - Ads and trackers blocked (EasyList, EasyPrivacy, uBlock lists)
 - Chrome extensions from the Chrome Web Store
 - Separate profiles, import from other browsers
