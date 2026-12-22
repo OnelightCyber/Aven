@@ -89,6 +89,7 @@ pub fn download(id: u64, filename: &str, state: DownloadState) -> DownloadItem {
             source: "https://files.example".into(),
             source_is_context: false,
             insecure: false,
+            held_for_game: false,
             state,
             received: "4".into(),
             total: Some("4".into()),
