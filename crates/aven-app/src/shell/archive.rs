@@ -54,7 +54,7 @@ impl Shell {
         }
     }
 
-    /// Never a page that is busy, asking for something, capturing, or one
+    /// Never a page that is busy, heard, asking for something, capturing, or one
     /// the engine refused to discard because a reload would lose its state.
     fn archivable(&self, id: ItemId) -> bool {
         self.items.tab(id).is_some_and(|tab| {
@@ -63,7 +63,8 @@ impl Shell {
                 && !tab.loading
                 && tab.page_request.is_none()
                 && tab.capture.is_none()
-        }) && !self.residency.discard_protected_until.contains_key(&id)
+        }) && !self.keeps_running(id)
+            && !self.residency.discard_protected_until.contains_key(&id)
             && !self.residency.discard_probes.contains_key(&id)
     }
 
