@@ -265,6 +265,42 @@ pub enum SpaceCommand {
     MoveActive(aven_core::ids::SpaceId),
 }
 
+/// Something done to a folder of the space shown, from its row, a tab's menu
+/// or the keyboard. The shell checks each against the focused space.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FolderCommand {
+    /// A new folder in the place of `tab`, holding it.
+    Create {
+        tab: ItemId,
+        name: String,
+    },
+    Rename {
+        id: ItemId,
+        name: String,
+    },
+    SetCollapsed {
+        id: ItemId,
+        collapsed: bool,
+    },
+    /// Puts a tab into a folder, before one of its tabs or last.
+    AddTab {
+        tab: ItemId,
+        folder: ItemId,
+        before: Option<ItemId>,
+    },
+    /// Takes a tab out of its folder, to stand right after it.
+    TakeOut(ItemId),
+    /// Moves the folder one row up or down.
+    Step {
+        id: ItemId,
+        down: bool,
+    },
+    /// Deletes the folder and leaves its tabs in its place.
+    Dissolve(ItemId),
+    /// Deletes the folder and closes its tabs.
+    Close(ItemId),
+}
+
 /// What the person chose for a page's request to open another application
 /// or a blocked new tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -536,6 +572,8 @@ pub enum Command {
     },
     /// Something done to the focused profile's spaces.
     Space(Box<SpaceCommand>),
+    /// Something done to a folder of the space shown.
+    Folder(Box<FolderCommand>),
     SetWindowSize(Size),
     /// Whether the OS can currently present the main window. Minimized
     /// windows hide native content views so the engine can lower their memory
