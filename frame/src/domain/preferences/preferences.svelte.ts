@@ -79,6 +79,8 @@ const defaults = {
   "tasks.enabled": "true",
   "time.enabled": "true",
   "sidebar.apps": "true",
+  "sidebar.player": "true",
+  "sidebar.memory": "true",
   "work.favourite-models": "",
   "zoom.default": "100",
   "privacy.smartscreen": "true",
