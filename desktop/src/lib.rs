@@ -133,6 +133,7 @@ mod relaunch;
 mod renderer_recovery;
 mod resource_close;
 mod screen_capture;
+mod screenshot;
 mod search_providers;
 mod setup_gallery;
 mod setups;
@@ -2011,6 +2012,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             settings_snapshot,
             link_for_copy,
             read_aloud,
+            reader_mode,
+            screenshot::screenshot_take,
+            screenshot::screenshot_finish,
+            screenshot::screenshot_drop,
             search_shortcut_defaults,
             setting_set,
             windows_privacy::windows_diagnostics_settings,
@@ -4213,6 +4218,8 @@ fn execute_command_or(
             | "page.copyLink"
             | "page.readAloud"
             | "page.translate"
+            | "page.reader"
+            | "page.screenshot"
             | "find.show"
             | "find.next"
             | "find.previous"
@@ -5438,6 +5445,45 @@ async fn read_aloud(
         Reading::NoVoice => Answer::NoVoice,
         Reading::Unavailable => Answer::Unavailable,
     })
+}
+
+/// Shows the article of the page in front alone, leaves it, or only says
+/// whether there is one.
+#[tauri::command]
+#[specta::specta]
+async fn reader_mode(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    action: aven_ipc::ReaderActionV1,
+) -> aven_ipc::ReaderStateV1 {
+    use aven_core::reader_mode::{Action, State as Reader};
+    use aven_ipc::{ReaderActionV1 as Asked, ReaderStateV1 as Answer};
+    if !authorize(&caller, CallerPolicy::Main, "reader_mode") || shutdown_started(&app) {
+        return Answer::Unavailable;
+    }
+    let action = match action {
+        Asked::Toggle => Action::Toggle,
+        Asked::Close => Action::Close,
+        Asked::State => Action::State,
+    };
+    let receiver = app
+        .state::<Handle>()
+        .reader_mode(action, menu_text::label("Close Reader"));
+    let reader = tokio::task::spawn_blocking(move || {
+        receiver.recv_timeout(std::time::Duration::from_secs(6))
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .unwrap_or(Reader::Unavailable);
+    match reader {
+        Reader::Open => Answer::Open,
+        Reader::Article => Answer::Article,
+        Reader::Plain => Answer::Plain,
+        Reader::Nothing => Answer::Nothing,
+        Reader::TooLarge => Answer::TooLarge,
+        Reader::Unavailable => Answer::Unavailable,
+    }
 }
 
 /// An address as it goes to the clipboard: without its trackers. The
@@ -6702,6 +6748,8 @@ fn build_chrome_menu(
     let copy_link = item("page.copyLink", page)?;
     let read_aloud = item("page.readAloud", page)?;
     let translate = item("page.translate", page)?;
+    let reader = item("page.reader", page)?;
+    let screenshot = item("page.screenshot", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -6717,6 +6765,8 @@ fn build_chrome_menu(
         &copy_link,
         &read_aloud,
         &translate,
+        &reader,
+        &screenshot,
         &second,
         &split,
         &compact,
