@@ -74,6 +74,7 @@
           label={m.site_dark_here()}
           labelHidden
           checked={darkHere}
+          disabled={preferences.saving()}
           onchange={(checked) => apply("ui.force-dark-except", checked)}
         />
       </div>
@@ -85,6 +86,7 @@
           label={m.site_cookies_here()}
           labelHidden
           checked={refusalHere}
+          disabled={preferences.saving()}
           onchange={(checked) => apply("privacy.cookie-banners-except", checked)}
         />
       </div>
