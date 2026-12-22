@@ -6,6 +6,56 @@ Notable changes to Aven. The format follows
 
 ## Unreleased
 
+### Added
+
+- Ask Aven can bring a tab you already have open to the front, and close
+  tabs for you ("close my YouTube tabs"). It shows the exact list first and
+  nothing closes before you approve it; a tab that moved to another page in
+  the meantime stays open. Closed tabs can be reopened as usual.
+- The sidebar is yours to set (Settings, Appearance): expanded, kept as a
+  rail of icons, or hidden until the pointer reaches the edge; its width; and
+  whether it shows the player and the memory line. The rail now stays when it
+  is chosen, and the shortcut goes back to the shape used last.
+
+### Changed
+
+- Searching a long history no longer sorts every page ever visited first.
+- Aven is back at full speed the moment you return to it from a game or
+  another app, instead of up to three seconds later.
+- Switching between spaces no longer takes the window's glass away and puts
+  it back, and a page just loaded is left alone for a moment before its
+  picture is taken for the tab switcher.
+- A window with many tabs hands its list to the interface faster.
+
+### Fixed
+
+- Importing passwords from a file never writes one sign-in over another: two
+  services on one address with different ports, entries without an address
+  and several passwords for one site are each kept, and a row without a
+  password no longer empties the one you had.
+- What you type in the launcher in a private window, or in one profile, no
+  longer comes back in another.
+- Refusing cookie banners leaves alone the pages where an app asks to use
+  your account, which could be declined for you.
+- A page reached through a quick redirection is in your history, and Back
+  leaves a cleaned redirection instead of falling into it again.
+- Closing the front half of a split view keeps the other half on screen.
+- Read aloud keeps its controls when you look at another tab, and stops when
+  another page is read instead.
+- A tab whose volume is back to full stays at full on its next page.
+- The home page opens over the settings or the history, not behind them.
+- A tab playing sound is never archived.
+- A column shown for a moment stays when you choose to keep it, the switches
+  for one site cannot show a choice that was not saved, and a bookmark that
+  could not be added says so.
+- The Windows installer's pictures and the macOS disk image's background show
+  Aven's name and its night sky.
+
+### Security
+
+- The WebView2 review of December 22 raises the security floor to
+  158.0.4370.33 and the recommended version to 159.0.4402.72.
+
 ## 1.0.7 - 2026-11-25
 
 ### Added
