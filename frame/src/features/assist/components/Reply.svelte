@@ -15,6 +15,7 @@
   import OpenedBlock from "./blocks/OpenedBlock.svelte";
   import StepsBlock from "./blocks/StepsBlock.svelte";
   import SearchBlock from "./blocks/SearchBlock.svelte";
+  import CloseTabsBlock from "./blocks/CloseTabsBlock.svelte";
   import StyleBlock from "./blocks/StyleBlock.svelte";
   import TextBlock from "./blocks/TextBlock.svelte";
   import "$shared/ui/Shine/shine.css";
@@ -98,6 +99,13 @@
         <SearchBlock
           destination={block.destination}
           query={block.query}
+          state={block.state}
+          inert={reply.inert || reply.state !== "waiting"}
+          ondecide={(decision) => session.decide(reply.id, index, decision)}
+        />
+      {:else if block.kind === "close_tabs"}
+        <CloseTabsBlock
+          tabs={block.tabs}
           state={block.state}
           inert={reply.inert || reply.state !== "waiting"}
           ondecide={(decision) => session.decide(reply.id, index, decision)}
