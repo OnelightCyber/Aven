@@ -23,6 +23,7 @@
             label={m.site_exceptions_remove({ site })}
             icon={Cancel01Icon}
             size={12}
+            disabled={preferences.saving()}
             onclick={() => void preferences.set(preference, siteList.withoutSite(stored, site))}
           />
         </li>
