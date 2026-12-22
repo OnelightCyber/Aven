@@ -16,6 +16,9 @@ const MAX_PLACES: usize = 8;
 /// A page back this soon after it was left was led to by the page the person
 /// was taken to, so the next time goes further.
 const LED_BACK: Duration = Duration::from_secs(60);
+/// How often a view being closed is looked at, and how long it is waited for.
+const LOOK_AGAIN: Duration = Duration::from_millis(25);
+const GONE_BY: Duration = Duration::from_secs(4);
 
 /// Where a tab was before the site it is on: the last page of each site, the
 /// latest at the end. In memory only.
@@ -23,6 +26,9 @@ const LED_BACK: Duration = Duration::from_secs(60);
 struct Trail {
     behind: Vec<Url>,
     left: Option<Left>,
+    /// The page to open once the view just closed is gone, and until when
+    /// that is waited for.
+    next: Option<(Url, Instant)>,
 }
 
 struct Left {
@@ -111,6 +117,20 @@ impl Trails {
 
     fn leave(&mut self, id: ItemId, page: Option<&Url>, now: Instant) -> Option<Url> {
         self.0.get_mut(&id)?.leave(page, now)
+    }
+
+    fn wait(&mut self, id: ItemId, place: Url, until: Instant) {
+        self.0.entry(id).or_default().next = Some((place, until));
+    }
+
+    fn take_waiting(&mut self) -> Vec<(ItemId, Url, Instant)> {
+        self.0
+            .iter_mut()
+            .filter_map(|(id, trail)| {
+                let (place, until) = trail.next.take()?;
+                Some((*id, place, until))
+            })
+            .collect()
     }
 }
 
@@ -202,10 +222,33 @@ impl Shell {
         self.forget_page_permission_documents_of_item(id);
         self.cancel_pending_presentation(id);
         self.cancel_discard_probe(id);
-        let mut effects = self.items.hibernate(id);
-        effects.extend(self.items.navigate(id, place.as_str()));
+        self.trails.wait(id, place, Instant::now() + GONE_BY);
+        let effects = self.items.hibernate(id);
         let native = self.commit(effects);
+        self.reopen_left_tabs();
         mutation_result(native)
+    }
+
+    /// Opens the page before in each tab whose held view is gone. Past the
+    /// wait it is opened all the same: the tab then says that it could not be,
+    /// with the way to try again.
+    pub(super) fn reopen_left_tabs(&mut self) {
+        let now = Instant::now();
+        for (id, place, until) in self.trails.take_waiting() {
+            // Closed meanwhile, or already on another page.
+            if self.items.tab(id).is_none_or(TabState::has_view) {
+                continue;
+            }
+            if now < until && !self.engine.view_is_gone(id) {
+                self.trails.wait(id, place, until);
+                if let Some(queue) = &self.self_queue {
+                    queue.schedule_view_capacity(id, now + LOOK_AGAIN);
+                }
+                continue;
+            }
+            let effects = self.items.navigate(id, place.as_str());
+            self.commit(effects);
+        }
     }
 }
 
