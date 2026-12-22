@@ -117,6 +117,11 @@ export default defineConfig({
               new URL("../crates/aven-agentic/assets/work-human-wall-v1.js", import.meta.url),
               "utf8",
             ),
+            readerScripts: [
+              "../vendor/readability/Readability.js",
+              "../vendor/readability/Readability-readerable.js",
+              "../crates/aven-engine/src/platform/reader_mode.js",
+            ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8")),
             contentStyleSource: readFileSync(
               new URL("../crates/aven-engine/src/host/content_style.js", import.meta.url),
               "utf8",
