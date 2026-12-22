@@ -387,8 +387,12 @@ background or hidden request, is never saved, and private tabs save nothing. A s
 answer then applies without the event being raised, as in Edge, so it also covers that
 origin's background tabs. Agent and Work views use their own named WebView2 profiles
 (`agent-…`, `work-…`), so they never inherit a human tab's saved answers. Notifications
-a site is allowed to show use WebView2's default notification UI; Aven does not yet
-handle `NotificationReceived`. On macOS, Aven replaces Wry's
+a site is allowed to show use WebView2's default notification UI. While a game is in
+front or the person is on air, Aven marks them handled and keeps a bounded, memory-only
+copy of their text and site (none from a private tab once it closed); afterwards it
+posts them as plain-text toasts under the site's own name, or as one count per site
+when there are many. A toast carries no action, and quitting drops what was held. On
+macOS, Aven replaces Wry's
 permission callback with a browser-owned broker that is on by default (the
 `macos-page-permission-prompts` desktop feature). It uses WebKit's structured
 security origin for camera and microphone and, for geolocation, WKUIDelegate's
@@ -581,7 +585,9 @@ exclusive rename with collision suffixes. Open/Reveal verify the recorded file
 identity; interrupted staging cleanup requires the original directory receipt
 and removes only the fixed payload and empty staging directory. Shutdown and
 profile erasure drain native cancellation, filesystem work and Store replies.
-Recovery marks abandoned transfers Interrupted; it does not claim resumability.
+Recovery marks abandoned transfers Interrupted; it does not claim resumability. That
+includes a download paused for a game: its address is not stored, so Aven asks before
+quitting while one waits.
 Migration 21 separates cleanup ownership from visible history, so forget/pruning
 cannot discard a pending receipt. Startup enumerates active and deletion-pending
 profiles without a history view. Recovery is paged, profile-scoped, identity-checked
