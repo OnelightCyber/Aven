@@ -11,6 +11,8 @@ use super::port::BringRequest;
 pub(crate) const MAX_ITEMS: usize = 12;
 /// Most tabs one call opens.
 pub(crate) const MAX_OPEN: usize = 8;
+/// Most tabs one call asks to close: a list a person can still read.
+pub(crate) const MAX_CLOSE: usize = 30;
 const MAX_TITLE_CHARS: usize = 140;
 const MAX_META: usize = 4;
 const MAX_META_CHARS: usize = 40;
@@ -55,6 +57,12 @@ pub(crate) enum Call {
         title: String,
         summary: String,
         bring: BringRequest,
+    },
+    ShowTab {
+        tab: String,
+    },
+    CloseTabs {
+        tabs: Vec<String>,
     },
 }
 
@@ -197,6 +205,26 @@ pub(crate) fn definitions() -> Vec<WorkModelTool> {
                 "additionalProperties": false
             }),
         ),
+        tool(
+            "show_tab",
+            "Brings one open tab to the front by its handle from list_tabs, as clicking it does. It loads nothing and reads nothing.",
+            json!({
+                "type": "object",
+                "properties": {"tab": {"type": "string", "description": "Handle such as t2."}},
+                "required": ["tab"],
+                "additionalProperties": false
+            }),
+        ),
+        tool(
+            "close_tabs",
+            "Asks to close open tabs by their handles from list_tabs. The person approves the exact list first; they can reopen a closed tab.",
+            json!({
+                "type": "object",
+                "properties": {"tabs": {"type": "array", "maxItems": MAX_CLOSE, "items": {"type": "string"}, "description": "Handles such as t2."}},
+                "required": ["tabs"],
+                "additionalProperties": false
+            }),
+        ),
     ]
 }
 
@@ -245,6 +273,8 @@ pub(crate) fn known(name: &str) -> &'static str {
         "inspect_style",
         "restyle",
         "hand_off",
+        "show_tab",
+        "close_tabs",
     ]
     .into_iter()
     .find(|known| *known == name)
@@ -345,6 +375,18 @@ pub(crate) fn parse(name: &str, arguments: &Value) -> Option<Call> {
                 folder: bounded(arguments, "folder", 260),
             },
         },
+        "show_tab" => Call::ShowTab {
+            tab: string(arguments, "tab")?,
+        },
+        "close_tabs" => {
+            // A list cut short would close other tabs than the ones meant.
+            let list = arguments.get("tabs")?.as_array()?;
+            let tabs = strings(arguments, "tabs", MAX_CLOSE, 16);
+            if tabs.is_empty() || tabs.len() != list.len() {
+                return None;
+            }
+            Call::CloseTabs { tabs }
+        }
         _ => return None,
     })
 }
@@ -391,6 +433,8 @@ mod tests {
                 "hand_off",
                 json!({"title": "Status page", "summary": "Compare three monitors."}),
             ),
+            ("show_tab", json!({"tab": "t2"})),
+            ("close_tabs", json!({"tabs": ["t2", "t3"]})),
         ];
         let names: Vec<String> = definitions().into_iter().map(|tool| tool.name).collect();
         assert_eq!(names.len(), calls.len());
@@ -403,6 +447,11 @@ mod tests {
     #[test]
     fn calls_outside_their_shape_are_refused() {
         assert_eq!(parse("eval", &json!({})), None);
+        assert_eq!(parse("show_tab", &json!({})), None);
+        assert_eq!(parse("close_tabs", &json!({"tabs": []})), None);
+        assert_eq!(parse("close_tabs", &json!({"tabs": ["t2", 3]})), None);
+        let many: Vec<String> = (0..=MAX_CLOSE).map(|n| format!("t{n}")).collect();
+        assert_eq!(parse("close_tabs", &json!({ "tabs": many })), None);
         assert_eq!(parse("show_items", &json!({"items": []})), None);
         assert_eq!(
             parse("show_items", &json!({"items": [{"ref": "a1"}]})),
