@@ -70,6 +70,20 @@ impl std::fmt::Display for ShellTerminalFailure {
 pub type ShellTerminalFailureCallback = Box<dyn FnOnce(ShellTerminalFailure) + Send>;
 pub type EmitFn = Box<dyn Fn(Projection) + Send + Sync>;
 
+/// A picture of the page in front, and what is needed to show and keep it.
+#[derive(Clone, Debug)]
+pub struct PageShot {
+    pub picture: aven_core::screenshot::Picture,
+    /// Where the page stands in the window.
+    pub place: Rect,
+    /// The page's site, never its address.
+    pub site: String,
+    pub profile: ProfileId,
+    /// Taken in a private window.
+    pub private: bool,
+    pub at: aven_core::screenshot::Moment,
+}
+
 /// Exact privileged-chrome work that must complete before one raw document
 /// can become visible. The tab projection is carried in the same native eval
 /// as the acknowledgement, avoiding an ordering assumption between generic
@@ -842,6 +856,18 @@ pub enum Command {
     ReadAloud {
         action: aven_core::read_aloud::Action,
         reply: SyncSender<aven_core::read_aloud::State>,
+    },
+    /// Takes a picture of the page in front, for the person to copy or save.
+    TakeScreenshot {
+        area: aven_core::screenshot::Area,
+        reply: SyncSender<Result<PageShot, aven_core::screenshot::Refusal>>,
+    },
+    /// Shows the article of the page in front alone, leaves it, or only says
+    /// whether there is one. `close` is the word on its way out.
+    ReaderMode {
+        action: aven_core::reader_mode::Action,
+        close: String,
+        reply: SyncSender<aven_core::reader_mode::State>,
     },
     /// The person put `id` to sleep from the task manager. The page's own
     /// safety check still decides; a shown page never sleeps.
