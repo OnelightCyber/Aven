@@ -108,7 +108,8 @@ model.
 - Streamer mode blurs your e-mail and the vault while you share your screen,
   and starts by itself when a recording program such as OBS runs
 - Private windows keep nothing once closed
-- No account and no Aven server
+- No account; sync between your devices is optional, and encrypted before it
+  leaves yours
 
 </td>
 </tr>
