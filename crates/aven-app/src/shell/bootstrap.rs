@@ -19,6 +19,9 @@ impl Shell {
         self.engine
             .set_consent_exceptions(self.consent_except.hosts().to_vec());
         self.engine.set_consent_refusal(self.consent_refusal);
+        self.engine
+            .set_scam_guard_exceptions(self.scam_trusted.hosts().to_vec());
+        self.engine.set_scam_guard(self.scam_guard);
         // Before any view exists: no first page keeps its trackers.
         self.engine.set_clean_links(self.clean_links);
         self.publish_form_offers();
