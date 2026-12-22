@@ -629,8 +629,14 @@ pub enum SidebarSectionView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SidebarNodeKindView {
-    Folder { name: String },
-    Tab { tab_id: String },
+    Folder {
+        name: String,
+        /// Its tabs are folded away, but for the one in front.
+        collapsed: bool,
+    },
+    Tab {
+        tab_id: String,
+    },
 }
 
 /// One pre-order entry in the focused sidebar tree. Parents always precede
