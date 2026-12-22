@@ -270,6 +270,9 @@ pub struct Shell {
     /// Trackers come out of the addresses Aven opens, unless the person
     /// said not to.
     clean_links: bool,
+    /// Whether sign-ins and addresses are offered beside pages.
+    offers_passwords: bool,
+    offers_addresses: bool,
     /// Sites left as their authors drew them while pages are darkened.
     force_dark_except: aven_core::site_list::SiteList,
     /// Sites whose consent banners are left for the person to answer.
@@ -567,6 +570,12 @@ impl Shell {
             force_dark: store.app_setting("ui.force-dark").as_deref() == Some("true"),
             consent_refusal: store.app_setting("privacy.cookie-banners").as_deref()
                 != Some("false"),
+            offers_passwords: store
+                .app_setting(aven_core::preferences::PASSWORDS_OFFER)
+                .is_none_or(|value| value != "false"),
+            offers_addresses: store
+                .app_setting(aven_core::preferences::ADDRESSES_OFFER)
+                .is_none_or(|value| value != "false"),
             clean_links: store
                 .app_setting(aven_core::clean_links::SETTING)
                 .as_deref()
