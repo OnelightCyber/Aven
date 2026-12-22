@@ -297,6 +297,7 @@ impl EngineHost {
             );
             #[cfg(not(target_os = "macos"))]
             let restored: Option<bool> = None;
+            crate::clean_links::asked(url);
             if let Err(error) = match restored {
                 Some(true) => Ok(()),
                 #[cfg(target_os = "macos")]
@@ -2831,6 +2832,9 @@ impl EngineHost {
         );
         #[cfg(not(target_os = "macos"))]
         let restored: Option<bool> = None;
+        if !native_popup {
+            crate::clean_links::asked(url);
+        }
         if let Err(error) = if native_popup {
             Ok(())
         } else {
