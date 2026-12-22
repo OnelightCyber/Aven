@@ -467,6 +467,10 @@ impl Shell {
                     // for them; the field offers only places to go.
                     .filter(|_| !self.search_is_newtab())
                     .filter(|_| matches!(scope, SearchScope::All | SearchScope::Commands))
+                    // The name first: whether a feature is on is asked of the
+                    // store, which is worth waiting for only for a command
+                    // the words name.
+                    .filter(|c| c.title.to_lowercase().contains(&needle))
                     .filter(|c| {
                         c.id != "launcher.toggle"
                             && !matches!(c.group, commands::Group::Work | commands::Group::Keys)
@@ -477,7 +481,6 @@ impl Shell {
                                 )
                             })
                     })
-                    .filter(|c| c.title.to_lowercase().contains(&needle))
                     .take(3)
                     .map(|c| SearchResult {
                         kind: "command".into(),
