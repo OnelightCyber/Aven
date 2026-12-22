@@ -1527,9 +1527,9 @@ These inherited properties must not be overstated:
   retry only the controller. Missing or contradictory environment/process proof remains
   terminal and prevents an empty in-memory map from being mistaken for native absence.
 - Before Tauri creates a view, the runtime version must parse as a stable four-component
-  WebView2 version. The reviewed security floor is `157.0.4341.46`,
-  published November 9, 2026; the latest recommendation is
-  `157.0.4341.57`, published November 13. An older Stable runtime is admitted
+  WebView2 version. The reviewed security floor is `158.0.4370.33`,
+  published November 19, 2026; the latest recommendation is
+  `159.0.4402.72`, published December 18. An older Stable runtime is admitted
   with an update-recommended advisory. A newer stable major receives
   an unreviewed-runtime advisory. Preview-channel and malformed strings are
   refused (exit 78 with a native alert).
@@ -1537,7 +1537,7 @@ These inherited properties must not be overstated:
   environment overrides that
   can replace runtime/UDF selection, append browser flags such as `--no-sandbox`, select
   another channel, or attach script debuggers. CI and release publication
-  expire this review after November 25, 2026; runtime reports an overdue-review
+  expire this review after December 29, 2026; runtime reports an overdue-review
   advisory instead. Per-view Environment7/UDF/runtime, Environment10, Settings7, and
   CoreWebView2_18 checks remain independent capability gates.
 - Microsoft acknowledged on July 14 that additional Chromium security fixes
@@ -1563,8 +1563,13 @@ These inherited properties must not be overstated:
   both in the Microsoft Update Catalog, raised the floor to `157.0.4341.46`
   and the recommendation to `157.0.4341.57`, and recorded Microsoft's
   November 17 notice of a pending Chromium security fix as a standing
-  publication blocker. The packaged native suite was not run against Stable
-  157 for that review.
+  publication blocker. Stable `158.0.4370.33` followed on November 19. The
+  December 22 review found no such notice remaining and five more Stable
+  security releases, confirmed WebView2 packages of the first and the newest
+  in the Microsoft Update Catalog, raised the floor to `158.0.4370.33` and the
+  recommendation to `159.0.4402.72`, and cleared the publication blocker. The
+  packaged native suite was not run against Stable 157, 158 or 159 for these
+  reviews.
   The release gate preserves the
   historical notice and requires both a cleared blocker and a floor published
   after it, so changing a boolean cannot turn a known vendor patch gap into
