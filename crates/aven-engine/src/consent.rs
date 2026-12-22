@@ -131,6 +131,17 @@ mod tests {
     }
 
     #[test]
+    fn a_page_asking_for_an_account_is_not_a_banner() {
+        // Checked in the browser too; here, that neither rule is dropped.
+        for rule in [
+            "if (AUTHORIZES.test(location.search)) return null;",
+            "if (!about(banner)) continue;",
+        ] {
+            assert!(SOURCE.contains(rule), "{rule}");
+        }
+    }
+
+    #[test]
     fn a_choice_said_twice_changes_once() {
         set(false);
         assert!(set(true));
