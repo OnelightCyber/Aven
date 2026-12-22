@@ -19,6 +19,7 @@ const FORMS: Record<string, Form> = {
   Click: () => m.assist_step_click_bare(),
   "Open {0}": (p) => m.assist_step_open(p),
   Open: () => m.assist_step_open_bare(),
+  "Show {0}": (p) => m.assist_step_show(p),
   "Expand {0}": (p) => m.assist_step_expand(p),
   Expand: () => m.assist_step_expand_bare(),
   "Check {0}": (p) => m.assist_step_check(p),
