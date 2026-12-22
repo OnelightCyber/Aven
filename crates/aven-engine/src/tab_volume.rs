@@ -89,11 +89,27 @@ mod native {
         }
         let script = super::script(percent);
         if percent < super::FULL {
+            let registered_on = core.clone();
             let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
                 move |status, name| {
-                    // A level set again meanwhile registered its own.
-                    if status.is_ok() && super::level(tab) == percent {
-                        REGISTERED.with(|registered| registered.borrow_mut().insert(tab, name));
+                    if status.is_err() {
+                        return Ok(());
+                    }
+                    // A level set again meanwhile registered its own, or at
+                    // full none: whichever is out of date goes, or the next
+                    // page would play at a level the person has left.
+                    let stale = if super::level(tab) == percent {
+                        REGISTERED.with(|registered| registered.borrow_mut().insert(tab, name))
+                    } else {
+                        Some(name)
+                    };
+                    if let Some(stale) = stale {
+                        // SAFETY: the view's own interface, on its thread; one
+                        // closed meanwhile refuses.
+                        let _ = unsafe {
+                            registered_on
+                                .RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(stale))
+                        };
                     }
                     Ok(())
                 },
