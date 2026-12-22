@@ -552,6 +552,7 @@ impl Shell {
         self.crash
             .unresponsive_waits
             .retain(|id, _| self.items.tab(*id).is_some_and(TabState::has_view));
+        self.trails.retain(|id| self.items.tab(id).is_some());
         self.zoom
             .pending
             .retain(|id, _| self.items.tab(*id).is_some_and(TabState::has_view));
