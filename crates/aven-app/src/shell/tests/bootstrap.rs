@@ -312,6 +312,41 @@ fn the_network_limit_holds_while_a_game_is_in_front_or_always_when_asked() {
 }
 
 #[test]
+fn pages_are_watched_for_forms_until_nothing_is_offered() {
+    let told = |engine: &FakeEngine| engine.page_preferences("form-offers");
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    assert_eq!(told(&engine), ["form-offers true true"]);
+
+    // Each is turned off on its own.
+    for (key, value) in [
+        ("passwords.offer", "false"),
+        ("addresses.offer", "false"),
+        ("addresses.offer", "sometimes"),
+    ] {
+        shell.handle(Command::SetAppSetting {
+            key: key.into(),
+            value: value.into(),
+        });
+    }
+    assert_eq!(
+        told(&engine),
+        [
+            "form-offers true true",
+            "form-offers false true",
+            "form-offers false false"
+        ],
+        "a value that is neither yes nor no changes nothing"
+    );
+
+    // Kept across a restart.
+    let (mut again, engine, _screen) = setup_with(store);
+    again.handle(Command::Bootstrap);
+    assert_eq!(told(&engine), ["form-offers false false"]);
+}
+
+#[test]
 fn consent_banners_are_refused_unless_the_person_said_not_to() {
     let told = |engine: &FakeEngine| engine.page_preferences("consent-refusal");
     let store = Arc::new(FakeStore::default());
