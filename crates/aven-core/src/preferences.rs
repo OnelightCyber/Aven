@@ -1,4 +1,13 @@
 //! Validated UI preferences shared by desktop admission and the application actor.
+/// Whether Aven offers to keep, make and fill the passwords of the sites the
+/// person signs in to.
+pub const PASSWORDS_OFFER: &str = "passwords.offer";
+/// Whether Aven offers to fill the person's addresses.
+pub const ADDRESSES_OFFER: &str = "addresses.offer";
+/// Who the person agreed to send the pages they translate to: the provider
+/// of their model, by name. Another one is asked about again.
+pub const TRANSLATE_WITH: &str = "pages.translate-with";
+
 pub const KEYS: &[&str] = &[
     "appearance",
     "search.engine",
@@ -55,6 +64,9 @@ pub const KEYS: &[&str] = &[
     "performance.memory",
     "performance.game-mode",
     "performance.battery-saver",
+    PASSWORDS_OFFER,
+    ADDRESSES_OFFER,
+    TRANSLATE_WITH,
     crate::read_aloud::RATE_SETTING,
     crate::game_profiles::PROFILES_SETTING,
     crate::game_profiles::SEEN_SETTING,
@@ -304,6 +316,12 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         }),
         "focus.goal" => matches!(value, "30" | "60" | "120" | "180" | "240" | "360"),
         "performance.after" => matches!(value, "5" | "15" | "30" | "60"),
+        TRANSLATE_WITH => {
+            value.len() <= 32
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b' ')
+        }
         crate::read_aloud::RATE_SETTING => crate::read_aloud::RATES.contains(&value),
         crate::game_profiles::PROFILES_SETTING => {
             crate::game_profiles::parse_profiles(value).is_some()
@@ -389,6 +407,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "privacy.streamer-mode"
         | "privacy.streamer-auto"
         | "privacy.clean-links"
+        | PASSWORDS_OFFER
+        | ADDRESSES_OFFER
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }
