@@ -74,6 +74,10 @@ pub(crate) fn apply(view: &wry::WebView, on: bool) {
         );
     } else {
         crate::devtools::send(view, "Page.disable", "{}");
+        // The scam guard hears of dialogs through the same domain.
+        if crate::scam_guard::wanted() {
+            crate::devtools::send(view, "Page.enable", "{}");
+        }
     }
 }
 
