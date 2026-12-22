@@ -5,8 +5,12 @@
   import IconButton from "$shared/ui/IconButton";
 
   /** The preference that keeps the sites set apart. */
-  let { preference }: { preference: "ui.force-dark-except" | "privacy.cookie-banners-except" } =
-    $props();
+  let {
+    preference,
+  }: {
+    preference:
+      "ui.force-dark-except" | "privacy.cookie-banners-except" | "privacy.scam-guard-except";
+  } = $props();
 
   let stored = $derived(preferences.value(preference));
   let sites = $derived(siteList.sitesOf(stored));
