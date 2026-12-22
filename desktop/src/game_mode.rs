@@ -150,6 +150,44 @@ fn cap_level(used_mb: u64, cap_mb: u64, previous: u8) -> u8 {
     }
 }
 
+/// Set when a window of Aven comes to the front, for the watch to give its
+/// processes their speed back at once rather than at its next look.
+static RETURNED: (std::sync::Mutex<bool>, std::sync::Condvar) =
+    (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// The person came back to Aven.
+pub(crate) fn person_returned() {
+    let (returned, bell) = &RETURNED;
+    *returned
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
+    bell.notify_one();
+}
+
+/// Waits until `until`, or until the person comes back to Aven: true for the
+/// latter, once per return.
+fn returned_before(until: Instant) -> bool {
+    let (returned, bell) = &RETURNED;
+    let mut back = returned
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    loop {
+        if std::mem::take(&mut *back) {
+            return true;
+        }
+        let Some(left) = until
+            .checked_duration_since(Instant::now())
+            .filter(|left| !left.is_zero())
+        else {
+            return false;
+        };
+        back = bell
+            .wait_timeout(back, left)
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .0;
+    }
+}
+
 /// Starts the watch. Windows only; elsewhere there is nothing to do.
 pub(crate) fn install(app: &tauri::AppHandle) {
     let Some(shell) = app.try_state::<Handle>().map(|state| state.inner().clone()) else {
@@ -198,7 +236,17 @@ fn watch(app: tauri::AppHandle, shell: Handle) {
     let mut told_network: Option<u32> = None;
     let mut noted_game: Option<String> = None;
     loop {
-        std::thread::sleep(POLL);
+        let next_look = Instant::now() + POLL;
+        while returned_before(next_look) {
+            // Slowed for a game or the battery, Aven was so only while the
+            // person was elsewhere. The processor cap holds either way.
+            if throttling && !cpu_throttled {
+                throttling = false;
+                for pid in throttled.drain() {
+                    native::set_efficiency(pid, false);
+                }
+            }
+        }
         let (tree, capturing) = native::process_tree(own);
         // Streamer mode follows a recording or streaming program.
         crate::streamer::set_capturing(&app, capturing);
@@ -651,7 +699,10 @@ mod native {
 
     /// Below-normal priority and Windows' efficiency mode, or back to normal.
     pub(super) fn set_efficiency(pid: u32, on: bool) {
-        let Some(process) = open(pid, PROCESS_SET_INFORMATION) else {
+        let Some(process) = open(
+            pid,
+            PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION,
+        ) else {
             return;
         };
         let state = PROCESS_POWER_THROTTLING_STATE {
@@ -667,16 +718,19 @@ mod native {
                 0
             },
         };
-        // SAFETY: the state is a valid, owned PROCESS_POWER_THROTTLING_STATE.
+        // Only between the two steps used here: WebView2 runs the processes
+        // of hidden pages lower still, and neither step should raise them.
+        let (from, to) = if on {
+            (NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS)
+        } else {
+            (BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS)
+        };
+        // SAFETY: a live handle opened for these calls, and a valid, owned
+        // PROCESS_POWER_THROTTLING_STATE.
         unsafe {
-            let _ = SetPriorityClass(
-                process.0,
-                if on {
-                    BELOW_NORMAL_PRIORITY_CLASS
-                } else {
-                    NORMAL_PRIORITY_CLASS
-                },
-            );
+            if GetPriorityClass(process.0) == from.0 {
+                let _ = SetPriorityClass(process.0, to);
+            }
             let _ = SetProcessInformation(
                 process.0,
                 ProcessPowerThrottling,
@@ -690,6 +744,25 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coming_back_wakes_the_watch_once_and_only_then() {
+        let started = Instant::now();
+        assert!(!returned_before(started + Duration::from_millis(40)));
+        assert!(started.elapsed() >= Duration::from_millis(40));
+        // Come back before the watch waits, or while it does: once each.
+        person_returned();
+        assert!(returned_before(Instant::now() + Duration::from_secs(20)));
+        let ring = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(30));
+            person_returned();
+        });
+        let waited = Instant::now();
+        assert!(returned_before(waited + Duration::from_secs(20)));
+        assert!(waited.elapsed() < Duration::from_secs(10));
+        ring.join().unwrap();
+        assert!(!returned_before(Instant::now()));
+    }
 
     #[test]
     fn the_memory_figure_counts_what_is_held_not_what_is_asked_for() {
