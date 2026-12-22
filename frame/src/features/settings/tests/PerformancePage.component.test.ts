@@ -10,6 +10,8 @@ vi.mock("$domain/preferences", () => ({
         "performance.sleep": "true",
         "performance.after": "15",
         "performance.memory": "balanced",
+        "performance.game-downloads": "true",
+        "performance.game-notifications": "true",
         "performance.exceptions": "kept.example",
       })[key],
     saving: () => false,
@@ -31,4 +33,17 @@ test("performance controls dispatch durable settings and normalize awake sites",
   await screen.getByRole("button", { name: "Remove kept.example" }).click();
   expect(preferences.set).toHaveBeenCalledWith("performance.exceptions", "");
   expect(screen.container.textContent).not.toContain("Preview");
+});
+
+test("what waits for a game has one switch each beside game mode, on until turned off", async () => {
+  const screen = await render(PerformancePage);
+  for (const [name, preference] of [
+    ["Pause downloads during a game", "performance.game-downloads"],
+    ["Hold notifications during a game", "performance.game-notifications"],
+  ] as const) {
+    const toggle = screen.getByRole("switch", { name });
+    await expect.element(toggle).toBeChecked();
+    await toggle.click();
+    expect(preferences.set).toHaveBeenCalledWith(preference, "false");
+  }
 });
