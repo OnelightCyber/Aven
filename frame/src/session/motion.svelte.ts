@@ -11,9 +11,10 @@ type Launch = "armed" | "running" | "idle";
 const armed = !reducedMotion();
 let launch = $state<Launch>(armed ? "armed" : "idle");
 let launchTimer: ReturnType<typeof setTimeout> | undefined;
-// Rows must never stay held if the reveal is lost: past this, they show.
+// Rows must never stay held if the reveal is lost: past this, they show. The
+// launch animation reveals them as it fades, so this leaves it time to play.
 const fallback: ReturnType<typeof setTimeout> | undefined = armed
-  ? setTimeout(() => (launch = "idle"), 2500)
+  ? setTimeout(() => (launch = "idle"), 3500)
   : undefined;
 let launched = false;
 
