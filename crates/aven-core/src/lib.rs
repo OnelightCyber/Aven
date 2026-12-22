@@ -40,9 +40,9 @@ pub mod read_aloud;
 /// The article of the page in front, shown alone over the page.
 pub mod reader_mode;
 pub mod runtime_security;
+pub mod scam_guard;
 /// Pictures of the page in front: their bounds, parts and names.
 pub mod screenshot;
-pub mod scam_guard;
 pub mod search;
 pub mod session;
 pub mod site_list;
