@@ -260,6 +260,7 @@ impl EngineHost {
         }
         self.partitions.insert(child, partition);
         self.views.insert(child, view);
+        self.watch_forms(child);
         permit.emit(
             &self.sink,
             EngineEvent::NativeTabOpened {
