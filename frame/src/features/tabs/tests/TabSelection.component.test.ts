@@ -20,6 +20,10 @@ const native = vi.hoisted(() => ({
   })),
   mute: vi.fn(async (_id: string, _muted: boolean) => ({ accepted: true, operation_id: null })),
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
+  fold: vi.fn(async (_id: string, _collapsed: boolean) => ({
+    accepted: true,
+    operation_id: null,
+  })),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
@@ -32,6 +36,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSetEssential: native.essential,
     tabSetMuted: native.mute,
     spacesMoveTab: native.move,
+    foldersSetCollapsed: native.fold,
     tabDragOver: async () => {},
     swipeRegion: async () => false,
   });
@@ -400,21 +405,41 @@ test("pinned rows and split members support selection in displayed order", async
 test("collapsing a folder prunes its children from selection and bulk actions", async () => {
   const nodes: SidebarNodeView[] = [
     { id: "a", parent_id: null, section: "today", kind: { type: "tab", tab_id: "a" } },
-    { id: "folder", parent_id: null, section: "today", kind: { type: "folder", name: "Folder" } },
+    {
+      id: "folder",
+      parent_id: null,
+      section: "today",
+      kind: { type: "folder", name: "Folder", collapsed: false },
+    },
     { id: "b", parent_id: "folder", section: "today", kind: { type: "tab", tab_id: "b" } },
     { id: "c", parent_id: null, section: "today", kind: { type: "tab", tab_id: "c" } },
   ];
-  const { click, selected, screen } = await list({ nodes, all: open.slice(0, 3) });
+  const { click, row, selected, screen, publish, snapshot } = await list({
+    nodes,
+    all: open.slice(0, 3),
+  });
+  // Native folds it; the list shows what native says.
+  const fold = async (collapsed: boolean) => {
+    await screen.getByRole("button", { name: "Folder" }).click();
+    await expect.poll(() => native.fold.mock.lastCall).toEqual(["folder", collapsed]);
+    const next = nodes.map((node) =>
+      node.kind.type === "folder" ? { ...node, kind: { ...node.kind, collapsed } } : node,
+    );
+    publish({ nodes: next });
+    await screen.rerender({ today: sidebarTree(next, snapshot.tabs).today });
+  };
   click("c", { shiftKey: true });
   expect(selected()).toEqual(["a", "b", "c"]);
-  await screen.getByRole("button", { name: "Folder" }).click();
+  expect(row("b").getClientRects()).toHaveLength(1);
+  await fold(true);
+  expect(row("b").getClientRects()).toHaveLength(0);
   expect(selected()).toEqual(["a", "c"]);
   expect(screen.container.textContent).toContain("2 tabs selected");
   await screen.getByRole("button", { name: "Close selected tabs" }).click();
   await expect.poll(() => native.close.mock.calls).toEqual([["a"], ["c"]]);
   click("c", { shiftKey: true });
   expect(selected()).toEqual(["a", "c"]);
-  await screen.getByRole("button", { name: "Folder" }).click();
+  await fold(false);
   expect(selected()).toEqual(["a", "c"]);
 });
 
