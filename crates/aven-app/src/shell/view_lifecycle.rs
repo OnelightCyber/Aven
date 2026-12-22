@@ -376,6 +376,7 @@ impl Shell {
                     .as_ref()
                     .is_some_and(|(_, state)| state.is_capturing())
         }) || self.media.get(id).is_some_and(|media| media.in_pip)
+            || self.is_reading(id)
     }
 
     /// A page that starts sound, capture or picture in picture wakes now, and
