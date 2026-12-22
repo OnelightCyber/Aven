@@ -24,6 +24,7 @@ enum CoalescedKey {
     AudioWake,
     VisitTitlesWake,
     TabPreview,
+    LoadedPreviewWake,
     Title(ItemId),
     Url(ItemId),
     Loading(ItemId),
@@ -168,6 +169,7 @@ pub(crate) struct TimerState {
     focus_deadline: Option<std::time::Instant>,
     audio_deadline: Option<std::time::Instant>,
     visit_titles_deadline: Option<std::time::Instant>,
+    loaded_preview_deadline: Option<std::time::Instant>,
     dormancy_deadline: Option<std::time::Instant>,
     favicon_deadlines: std::collections::HashMap<ItemId, (std::time::Instant, u8)>,
     pub(crate) presentation_deadlines: std::collections::HashMap<ItemId, PresentationDeadline>,
@@ -200,6 +202,7 @@ pub(crate) enum TimerWake {
     Focus,
     Audio,
     VisitTitles,
+    LoadedPreview,
     Favicon {
         id: ItemId,
         attempt: u8,
@@ -567,6 +570,7 @@ impl CommandQueue {
         timer.focus_deadline = None;
         timer.audio_deadline = None;
         timer.visit_titles_deadline = None;
+        timer.loaded_preview_deadline = None;
         timer.dormancy_deadline = None;
         timer.favicon_deadlines.clear();
         timer.presentation_deadlines.clear();
@@ -643,6 +647,21 @@ impl CommandQueue {
                 .visit_titles_deadline
                 .map_or(deadline, |current| current.min(deadline)),
         );
+        self.inner.timer_ready.notify_one();
+    }
+
+    /// Wakes the shell to capture the page last loaded in front. A later
+    /// load starts the wait again.
+    pub(crate) fn schedule_loaded_preview(&self, deadline: std::time::Instant) {
+        let mut timer = self
+            .inner
+            .timer_state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if timer.stopped {
+            return;
+        }
+        timer.loaded_preview_deadline = Some(deadline);
         self.inner.timer_ready.notify_one();
     }
 
@@ -1057,6 +1076,13 @@ impl CommandQueue {
                 timer.visit_titles_deadline = None;
                 return TimerWake::VisitTitles;
             }
+            if timer
+                .loaded_preview_deadline
+                .is_some_and(|deadline| now >= deadline)
+            {
+                timer.loaded_preview_deadline = None;
+                return TimerWake::LoadedPreview;
+            }
             let next_favicon = timer
                 .favicon_deadlines
                 .iter()
@@ -1184,6 +1210,9 @@ impl CommandQueue {
             }
             if let Some(titles) = timer.visit_titles_deadline {
                 deadline = deadline.min(titles);
+            }
+            if let Some(preview) = timer.loaded_preview_deadline {
+                deadline = deadline.min(preview);
             }
             if let Some(dormancy) = timer.dormancy_deadline {
                 deadline = deadline.min(dormancy);
@@ -1447,6 +1476,7 @@ fn command_coalesced_key(command: &Command) -> Option<CoalescedKey> {
         Command::FocusWake => Some(CoalescedKey::FocusWake),
         Command::AudioWake => Some(CoalescedKey::AudioWake),
         Command::VisitTitlesWake => Some(CoalescedKey::VisitTitlesWake),
+        Command::LoadedPreviewWake => Some(CoalescedKey::LoadedPreviewWake),
         Command::Tick => Some(CoalescedKey::Tick),
         _ => None,
     }
