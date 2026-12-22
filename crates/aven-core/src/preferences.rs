@@ -68,6 +68,9 @@ pub const KEYS: &[&str] = &[
     ADDRESSES_OFFER,
     TRANSLATE_WITH,
     crate::read_aloud::RATE_SETTING,
+    crate::reader_mode::TEXT_SIZE_SETTING,
+    crate::reader_mode::WIDTH_SETTING,
+    crate::reader_mode::THEME_SETTING,
     crate::game_profiles::PROFILES_SETTING,
     crate::game_profiles::SEEN_SETTING,
     "performance.memory-cap",
@@ -323,6 +326,9 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b == b' ')
         }
         crate::read_aloud::RATE_SETTING => crate::read_aloud::RATES.contains(&value),
+        crate::reader_mode::TEXT_SIZE_SETTING
+        | crate::reader_mode::WIDTH_SETTING
+        | crate::reader_mode::THEME_SETTING => crate::reader_mode::admits(key, value),
         crate::game_profiles::PROFILES_SETTING => {
             crate::game_profiles::parse_profiles(value).is_some()
         }
@@ -900,6 +906,20 @@ mod tests {
             Some("https://example.com/")
         );
         assert_eq!(home_page(""), None);
+    }
+
+    #[test]
+    fn the_readers_look_is_one_of_the_choices_offered() {
+        for (key, good, bad) in [
+            ("reader.text-size", "19", "20"),
+            ("reader.width", "wide", "100%"),
+            ("reader.theme", "sepia", "url(x)"),
+        ] {
+            assert!(KEYS.contains(&key), "{key}");
+            assert!(value_allowed(key, good), "{key}");
+            assert!(!value_allowed(key, bad), "{key}");
+            assert!(!value_allowed(key, ""), "{key}");
+        }
     }
 
     #[test]
