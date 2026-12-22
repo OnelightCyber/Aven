@@ -87,6 +87,7 @@ mod external_links;
 #[cfg(feature = "work-product")]
 mod favicon_probe;
 mod focus_alerts;
+mod folders;
 #[cfg(target_os = "windows")]
 mod game_mode;
 mod haptics;
@@ -1994,6 +1995,13 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             spaces::spaces_step,
             spaces::spaces_move_tab,
             spaces::spaces_menu_popup,
+            folders::folders_create,
+            folders::folders_rename,
+            folders::folders_set_collapsed,
+            folders::folders_add_tab,
+            folders::folders_step,
+            folders::folders_delete,
+            folders::folder_menu_popup,
             operation_status,
             operations_reconcile,
             operation_acknowledge,
@@ -4178,6 +4186,13 @@ fn execute_command_or(
             rejected_operation()
         };
     }
+    if let Some(command) = folders::menu_command(id) {
+        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &command) {
+            accepted_ui_operation()
+        } else {
+            rejected_operation()
+        };
+    }
     if id == "mode.work" {
         return execute_command(app, "browser.work");
     }
@@ -4217,6 +4232,7 @@ fn execute_command_or(
     if matches!(
         id,
         "note.new"
+            | "tab.newFolder"
             | "page.copyLink"
             | "page.readAloud"
             | "page.translate"
@@ -4354,6 +4370,15 @@ fn execute_tab_menu_action(app: &tauri::AppHandle, action: &str) -> aven_ipc::Op
             rejected_operation()
         };
     }
+    if action == "newFolder" {
+        // The interface names the new folder in the person's language and
+        // offers its name to be typed over.
+        return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &TAB_MENU_NEW_FOLDER_COMMAND) {
+            accepted_ui_operation()
+        } else {
+            rejected_operation()
+        };
+    }
     if action == "clearSiteData" {
         // The confirmation is privileged chrome: it names the site, and the
         // frame asks native to clear only after the person agrees.
@@ -4384,6 +4409,10 @@ fn execute_tab_menu_action(app: &tauri::AppHandle, action: &str) -> aven_ipc::Op
         "bookmark" => dispatch_operation(app, &shell, tab_action(TabAction::Bookmark)),
         "closeOthers" => dispatch_operation(app, &shell, tab_action(TabAction::CloseOthers)),
         "closeBelow" => dispatch_operation(app, &shell, tab_action(TabAction::CloseBelow)),
+        "closeDuplicates" => {
+            dispatch_operation(app, &shell, Command::Run("tab.closeDuplicates".into()))
+        }
+        "leaveFolder" => folders::move_tab(app, id, None),
         "keep" => dispatch_operation(app, &shell, keep(true)),
         "stopCapture" => match capture {
             Some(navigation) => dispatch_operation(
@@ -4415,6 +4444,9 @@ fn execute_tab_menu_action(app: &tauri::AppHandle, action: &str) -> aven_ipc::Op
         ),
         action if action.starts_with(spaces::TAB_MENU_MOVE) => {
             spaces::move_tab(app, id, &action[spaces::TAB_MENU_MOVE.len()..])
+        }
+        action if action.starts_with(folders::TAB_MENU_INTO) => {
+            folders::move_tab(app, id, Some(&action[folders::TAB_MENU_INTO.len()..]))
         }
         _ => rejected_operation(),
     }
@@ -6455,6 +6487,9 @@ fn build_menu(
         .item(&item("tab.below")?)
         .item(&item("tab.above")?)
         .separator()
+        .item(&item("tab.newFolder")?)
+        .item(&item("tab.closeDuplicates")?)
+        .separator()
         .item(&item("tool.notes")?)
         .item(&item("tool.tasks")?)
         .item(&item("tool.time")?)
@@ -6553,6 +6588,7 @@ fn build_add_menu(
 /// armed tab. Native code never handles page-derived text for the clipboard.
 const TAB_MENU_COPY_LINK_COMMAND: &str = "tab.copyLink";
 const TAB_MENU_CLEAR_SITE_DATA_COMMAND: &str = "tab.clearSiteData";
+const TAB_MENU_NEW_FOLDER_COMMAND: &str = "tab.menu.newFolder";
 
 /// Registry command delivered to the frame, which owns sidebar presentation.
 const SIDEBAR_COMPACT_COMMAND: &str = "sidebar.toggleCompact";
@@ -6585,7 +6621,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 14] = [
+const TAB_MENU_ACTION_IDS: [&str; 17] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -6600,6 +6636,9 @@ const TAB_MENU_ACTION_IDS: [&str; 14] = [
     "tabmenu.unmute",
     "tabmenu.stopCapture",
     "tabmenu.clearSiteData",
+    "tabmenu.newFolder",
+    "tabmenu.leaveFolder",
+    "tabmenu.closeDuplicates",
 ];
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 
@@ -6622,6 +6661,14 @@ struct TabMenuContext {
     /// Only what acts on the page's camera, microphone and sound, for the
     /// in-use indicator.
     media_only: bool,
+    /// It is a page among the open or pinned tabs, which folders hold.
+    can_folder: bool,
+    /// It is in a folder it can be taken out of.
+    in_folder: bool,
+    /// The other folders beside it.
+    folders: Vec<folders::TabMenuFolder>,
+    /// Another tab of the space shows the same address as one of the open.
+    duplicates: bool,
 }
 
 /// `site_protected` is the page's protection standing, absent where site
@@ -6829,6 +6876,22 @@ fn build_tab_menu(
     let others = item(8, "Close Other Tabs", context.others)?;
     let below = item(9, "Close Tabs Below", context.below)?;
     let move_to = spaces::tab_menu_section(handle, &format!("tabmenu.{}", spaces::TAB_MENU_MOVE))?;
+    let duplicates = item(16, "Close Duplicate Tabs", context.duplicates)?;
+    let new_folder = item(14, "New Folder with This Tab", context.can_folder)?;
+    let leave_folder = if context.in_folder {
+        Some(item(15, "Remove from Folder", true)?)
+    } else {
+        None
+    };
+    let into_folder = if context.can_folder {
+        folders::tab_menu_section(
+            handle,
+            &format!("tabmenu.{}", folders::TAB_MENU_INTO),
+            &context.folders,
+        )?
+    } else {
+        None
+    };
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
         &reload,
         &duplicate,
@@ -6838,7 +6901,14 @@ fn build_tab_menu(
         &first,
         &keep,
         &split,
+        &new_folder,
     ];
+    if let Some(into_folder) = &into_folder {
+        items.push(into_folder);
+    }
+    if let Some(leave_folder) = &leave_folder {
+        items.push(leave_folder);
+    }
     if let Some(move_to) = &move_to {
         items.push(move_to);
     }
@@ -6853,6 +6923,7 @@ fn build_tab_menu(
         &close,
         &others,
         &below,
+        &duplicates,
     ]);
     Menu::with_items(handle, &items)
 }
@@ -9039,7 +9110,10 @@ mod tests {
                 "tabmenu.mute",
                 "tabmenu.unmute",
                 "tabmenu.stopCapture",
-                "tabmenu.clearSiteData"
+                "tabmenu.clearSiteData",
+                "tabmenu.newFolder",
+                "tabmenu.leaveFolder",
+                "tabmenu.closeDuplicates"
             ]
         );
         assert_eq!(
