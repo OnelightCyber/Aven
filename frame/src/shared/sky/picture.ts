@@ -5,6 +5,9 @@ import type { Scene } from "./scenes";
 
 const SOURCES: Record<Scene, string> = { day, night };
 
+/** Where a sky's picture is served from, for a print made elsewhere. */
+export const pictureSource = (scene: Scene) => SOURCES[scene];
+
 let kept: { scene: Scene; picture: Promise<Picture> } | null = null;
 
 /** A sky's picture, decoded and kept as three bytes a pixel for the scene on
