@@ -1301,6 +1301,44 @@ material, packaged hostile enforcement tests on every supported OS, legal approv
 external review, and recorded resource/endurance budgets. Full capability and failure
 details are in `docs/adblock.md`.
 
+**Sign-ins and address forms (Windows).** While Aven offers to keep passwords
+or to fill addresses (Settings, Vault), a script watches the forms of a
+person's own pages. It runs in an isolated world of the top document of an
+`https` page, once that document is read; private windows, frames, plain
+`http` pages and pages an agent opened are not watched. It speaks through a
+binding with a random name, made for that one document and that one world, so
+the page can neither see it nor speak through it. What it reports is
+untrusted: its origin is compared with the one the view committed, and names
+and passwords are bounded. Events the page makes up are ignored.
+
+A password that was sent is held in memory by the native host, zeroized when
+it is let go, for ninety seconds until the site moves on and then for five
+minutes at most while the offer stands. It is never logged, and the interface
+is told the site and the name only, never the password. A sign-in is kept, a
+password made or a form filled only when the person answers in the browser's
+own interface, and only what was offered can be chosen; the script compares
+the origin again before it fills. An address goes only into fields that can be
+seen: one made transparent, tiny or placed off the page stays empty. Card
+numbers and their codes are never read nor filled. Addresses are sealed like
+the vault, in a file of their own.
+
+A page still decides what its fields say and what it does with what is filled
+in, and can cover a field in ways this check does not see. A look-alike site
+can ask for a password, but is never offered one kept for another.
+
+**Pages translated by a model.** Nothing is translated on its own. The person
+asks for one page, and agrees once to each provider its text goes to. Private
+windows, pages Aven draws and the sites the assistant leaves alone are
+refused before anything is read. The answer holds for the site it was asked
+about: a question leaves with its page, and the script reads nothing when the
+tab has reached another site since. The visible text near the screen is sent in
+small lots without tools, history or the page's address, up to a limit for
+each page; code, form fields and what the site marks as not to be translated
+are left out. The page's text is data to the model, and the model's answer is
+data to the page: each line can only take the place of a text that was sent,
+is bounded by its length, and is written as text, never as markup. Nothing of
+it is kept or logged.
+
 **Dependency policy.** Tauri, Tauri Runtime Wry, Wry, Tao, and adblock-rust are vendored from
 the immutable upstream revisions recorded in their respective
 `vendor/*/UPSTREAM.md` files. The Tauri patch preserves pathless ephemeral storage for
@@ -1476,9 +1514,10 @@ These inherited properties must not be overstated:
   startup.
   Raw content requires Settings4, disables password autosave and general autofill, and
   reads both values back before navigation. Only a constructed human view in a
-  persistent profile then turns both back on, so WebView2 saves and fills
-  passwords and forms in that profile's data folder; private and agent views
-  keep them off. It also disables browser accelerator keys
+  persistent profile then turns general autofill back on, and password
+  autosave while Aven does not offer to keep passwords itself: one of the two
+  asks, never both, and WebView2 still fills what it was given before. Private
+  and agent views keep them off. It also disables browser accelerator keys
   and default context menus and requires Settings7 to hide PDF Save, Save As, and Print.
   Privileged downloads remain denied; raw human views use the native download adapter. Both view classes replace Wry's
   broader default browser arguments with only the `msWebOOUI`/`msPdfOOUI` suppressions,
