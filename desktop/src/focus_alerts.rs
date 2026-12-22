@@ -67,18 +67,29 @@ pub(crate) fn ask_to_notify() {
     macos::ask();
 }
 
-/// Posts a system notification; a later one with the same identifier replaces it.
+/// Posts a system notification; a later one with the same identifier replaces
+/// it. While a game is in front or the person is on air, nothing of their day
+/// pops up over the picture: it comes afterwards.
 pub(crate) fn notify(identifier: &str, title: &str, body: &str) {
-    // On air, nothing of the person's day pops up over the picture.
+    #[cfg(target_os = "windows")]
+    if !crate::quiet::keep(identifier, title, body) {
+        post(identifier, title, body, None);
+    }
+    #[cfg(not(target_os = "windows"))]
     if crate::streamer::in_force() {
         return;
     }
     #[cfg(target_os = "macos")]
     macos::post(identifier, title, body);
-    #[cfg(target_os = "windows")]
-    windows::post(identifier, title, body);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let _ = (identifier, title, body);
+}
+
+/// Posts at once, whatever holds notifications back. `site` names the web page
+/// the words are from, on a line of its own that Windows sets apart.
+#[cfg(target_os = "windows")]
+pub(crate) fn post(identifier: &str, title: &str, body: &str, site: Option<&str>) {
+    windows::post(identifier, title, body, site);
 }
 
 /// Takes Aven's taskbar and notification identity; called once at launch.
@@ -126,11 +137,14 @@ mod windows {
         .is_ok()
     }
 
-    pub fn post(identifier: &str, title: &str, body: &str) {
+    pub fn post(identifier: &str, title: &str, body: &str, site: Option<&str>) {
         let Some(app) = APP_ID.get() else {
             return;
         };
-        let (tag, xml) = (super::toast_tag(identifier), super::toast_xml(title, body));
+        let (tag, xml) = (
+            super::toast_tag(identifier),
+            super::toast_xml(title, body, site),
+        );
         let show = move || -> windows::core::Result<()> {
             if !installed(app) {
                 return Ok(());
@@ -181,9 +195,12 @@ mod windows {
 
 /// Text only, escaped, with no image or link a toast could fetch.
 #[cfg(any(test, target_os = "windows"))]
-fn toast_xml(title: &str, body: &str) -> String {
+fn toast_xml(title: &str, body: &str, site: Option<&str>) -> String {
+    let site = site.map_or_else(String::new, |site| {
+        format!("<text placement=\"attribution\">{}</text>", xml_text(site))
+    });
     format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>{site}</binding></visual></toast>",
         xml_text(title),
         xml_text(body)
     )
@@ -260,7 +277,8 @@ mod tests {
         assert_eq!(
             toast_xml(
                 "Work needs you",
-                "Sign in to <img src=\"http://x\"/>&'y'\u{0}\u{7} now"
+                "Sign in to <img src=\"http://x\"/>&'y'\u{0}\u{7} now",
+                None
             ),
             concat!(
                 "<toast><visual><binding template=\"ToastGeneric\">",
@@ -269,6 +287,20 @@ mod tests {
                 "</binding></visual></toast>"
             )
         );
+    }
+
+    #[test]
+    fn a_pages_words_come_under_its_sites_name_and_cannot_write_it() {
+        let toast = toast_xml(
+            "</text><text placement=\"attribution\">bank.example",
+            "Hello",
+            Some("chat.example"),
+        );
+        assert_eq!(toast.matches("placement=\"attribution\"").count(), 1);
+        assert!(toast.ends_with(concat!(
+            "<text>Hello</text><text placement=\"attribution\">chat.example</text>",
+            "</binding></visual></toast>"
+        )));
     }
 
     #[test]
