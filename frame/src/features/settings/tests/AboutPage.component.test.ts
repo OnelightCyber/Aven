@@ -7,7 +7,7 @@ import { preferences } from "$domain/preferences";
 import { runtime } from "$domain/runtime";
 import { updates } from "$domain/updates";
 import * as notices from "$session/notice.svelte";
-import { searchSettings } from "../lib/settings-model";
+import { searchSettings } from "../lib/settings-search";
 import AboutPage from "../components/sections/AboutPage.svelte";
 
 const REPORT = vi.hoisted(() => "Aven diagnostics\nApp: Aven 1.0.1\nLog: 2 lines");
