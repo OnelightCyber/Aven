@@ -92,46 +92,30 @@
   alone, which the compositor runs without the page or the chrome laying
   anything out.
 */
-.favicon[data-loading="true"] > * {
+.favicon[data-loading="true"] > :not(.favicon-ring) {
   opacity: 0.5;
   scale: 0.82;
 }
 
-.favicon::after {
-  content: "";
+.favicon-ring {
   position: absolute;
   inset: -3px;
-  border-radius: var(--radius-capsule);
-  background: conic-gradient(from 0deg, transparent 20%, var(--color-text));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), black calc(100% - 1px));
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--motion-fast) var(--ease-out);
-}
-
-.favicon[data-loading="true"]::after {
+  color: var(--color-text);
   opacity: 0.85;
-  transition-delay: 150ms;
-  animation: favicon-orbit 0.9s linear infinite;
+  pointer-events: none;
+  animation: favicon-ring-in var(--motion-fast) var(--ease-out) 150ms backwards;
 }
 
-@keyframes favicon-orbit {
-  to {
-    rotate: 1turn;
+@keyframes favicon-ring-in {
+  from {
+    opacity: 0;
   }
 }
 
 /* Two selectors, not one :is(): WebKit does not restyle on hover through
    :has(:is(...)). */
-[data-audio-host]:has(button[data-audio-mark]:hover) .favicon > *,
-[data-audio-host]:has(button[data-audio-mark]:focus-visible) .favicon > * {
+[data-audio-host]:has(button[data-audio-mark]:hover) .favicon > :not(.favicon-ring),
+[data-audio-host]:has(button[data-audio-mark]:focus-visible) .favicon > :not(.favicon-ring) {
   opacity: 0;
   scale: 0.6;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .favicon[data-loading="true"]::after {
-    animation: none;
-    background: var(--color-faint);
-  }
 }
