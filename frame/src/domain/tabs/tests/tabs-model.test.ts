@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ItemsState, TabView } from "$shared/ipc/bindings";
-import { initialItemsState, TabProjectionModel, ZERO_PROJECTION_REVISION } from "../tabs-model";
+import {
+  initialItemsState,
+  repeatsAddress,
+  TabProjectionModel,
+  ZERO_PROJECTION_REVISION,
+} from "../tabs-model";
 import { spaceFixture } from "$shared/testing/fixtures";
 
 function revision(value: number): string {
@@ -119,7 +124,7 @@ describe("tab projection admission", () => {
           id: "folder",
           parent_id: null,
           section: "pinned",
-          kind: { type: "folder", name: "Project" },
+          kind: { type: "folder", name: "Project", collapsed: false },
         },
         {
           id: "b",
@@ -213,5 +218,38 @@ describe("tab projection admission", () => {
     expect(model.applySnapshot(snapshot(7, [tab("a", 6)], null))).toBe(false);
     expect(model.value.active).toBe("a");
     expect(model.value.tabs[0]?.projection_revision).toBe(revision(8));
+  });
+});
+
+describe("repeated addresses", () => {
+  const same = { url: "https://same.example/" };
+  const node = (id: string, section: "favorites" | "today"): ItemsState["nodes"][number] => ({
+    id,
+    parent_id: null,
+    section,
+    kind: { type: "tab", tab_id: id },
+  });
+
+  it("finds an open tab that shows what another tab shows, kept or open", () => {
+    const tabs = [tab("a", 1, same), tab("b", 1), tab("c", 1, same)];
+    const open = tabs.map((entry) => node(entry.id, "today"));
+    expect(repeatsAddress({ nodes: open, tabs })).toBe(true);
+    expect(repeatsAddress({ nodes: [node("a", "favorites"), node("c", "today")], tabs })).toBe(
+      true,
+    );
+    expect(repeatsAddress({ nodes: [node("a", "today"), node("c", "favorites")], tabs })).toBe(
+      true,
+    );
+  });
+
+  it("leaves kept tabs, tabs with no page and the browser's own out of it", () => {
+    const tabs = [tab("a", 1, same), tab("c", 1, same)];
+    const kept = tabs.map((entry) => node(entry.id, "favorites"));
+    expect(repeatsAddress({ nodes: kept, tabs })).toBe(false);
+    const own = [tab("a", 1, { url: null }), tab("c", 1, { url: null })];
+    const open = own.map((entry) => node(entry.id, "today"));
+    expect(repeatsAddress({ nodes: open, tabs: own })).toBe(false);
+    const pages = tabs.map((entry) => ({ ...entry, content: "extensions" as const }));
+    expect(repeatsAddress({ nodes: open, tabs: pages })).toBe(false);
   });
 });
