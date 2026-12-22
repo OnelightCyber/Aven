@@ -269,6 +269,7 @@ impl BoundedSessionState {
                     session_id: entry.session_id,
                     closed_at_ms: entry.closed_at_ms,
                     position: None,
+                    folder: None,
                 })
                 .collect(),
         })
