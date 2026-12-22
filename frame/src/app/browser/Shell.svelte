@@ -25,6 +25,13 @@
   } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
   import { agentRequest, agentWorking, loadAgentConsent } from "$features/agent";
+  import {
+    loadPageTranslation,
+    translate,
+    translationAsks,
+    translationFor,
+  } from "$features/assist";
+  import { loadPageOffer, offerFor, offerToKeep } from "$features/offers";
   import { captureRunning } from "$shared/lib/capture.svelte";
   import { Dock } from "$features/dock";
   import { DownloadPulse, DownloadStatus } from "$features/downloads";
@@ -250,6 +257,9 @@
     );
   });
 
+  let pageOffer = $derived(IS_WINDOWS ? offerFor(tabs.activeId()) : null);
+  let translation = $derived(IS_WINDOWS ? translationFor(tabs.activeId()) : null);
+
   // A request from an outside agent waits for the person: the full column,
   // where its card is, shows for as long as it waits, whatever shape the
   // sidebar has and whatever panel is open beside it.
@@ -257,6 +267,15 @@
     // Untracked: the hold reads and writes the column's own state, which this
     // effect must not come to depend on, or each write would run it again.
     if (IS_WINDOWS && agentRequest()) return untrack(() => expandBriefly({ fullColumn: true }));
+  });
+
+  // A sign-in just sent is kept now or typed again later, and a page the
+  // person asked to have translated waits for their word: the column comes
+  // out to ask. Other offers wait where the column already shows.
+  $effect(() => {
+    const tab = tabs.activeId();
+    if (IS_WINDOWS && (offerToKeep(tab) !== null || translationAsks(tab)))
+      return untrack(() => expandBriefly({ fullColumn: true }));
   });
 
   // The words drawn on a page while an agent acts on it: the interface
@@ -384,6 +403,10 @@
     if (state === "unavailable") notices.show(m.read_aloud_unavailable());
   }
 
+  function asked(translated: boolean) {
+    if (!translated) notices.show(m.page_translate_unavailable());
+  }
+
   // Loaded when a command first asks to clear a site's data, then kept: the
   // dialog closes itself, and a native modal must never be removed while open.
   let ClearSiteData = $state.raw<Component | null>(null);
@@ -402,6 +425,7 @@
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id === "page.readAloud") void readAloud.toggle().then(readingStarted);
+      if (command.id === "page.translate") void translate(tabs.activeId(), "toggle").then(asked);
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       if (command.id === "find.show") findInPage.show(tabs.activeId());
@@ -583,6 +607,12 @@
             <!-- Work floats its page over the whole window, sidebar included. -->
             {#if !inWork}<SidebarPagePermission />{/if}
             {#if IS_WINDOWS && (agentRequest() || agentWorking())}{#await loadAgentConsent() then { default: AgentConsent }}<AgentConsent
+                />{/await}{/if}
+            {#if IS_WINDOWS && pageOffer && !inWork}{#await loadPageOffer() then { default: PageOffer }}{#key pageOffer.id}<PageOffer
+                    offer={pageOffer}
+                  />{/key}{/await}{/if}
+            {#if translation && !inWork}{#await loadPageTranslation() then { default: PageTranslation }}<PageTranslation
+                  {translation}
                 />{/await}{/if}
 
             <HidingBar />
