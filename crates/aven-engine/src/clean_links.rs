@@ -44,6 +44,37 @@ impl LastCleaned {
     }
 }
 
+/// Addresses with trackers Aven itself was asked to load, until each starts:
+/// typed, opened from another program, restored. A load a page's own program
+/// starts is told from these.
+static ASKED: std::sync::Mutex<std::collections::VecDeque<String>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+const MAX_ASKED: usize = 32;
+
+/// Aven is about to load `url` in a view.
+pub(crate) fn asked(url: &str) {
+    if !wanted() || aven_core::clean_links::clean_str(url).is_none() {
+        return;
+    }
+    let mut asked = ASKED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if asked.len() == MAX_ASKED {
+        asked.pop_front();
+    }
+    asked.push_back(url.to_owned());
+}
+
+/// Whether Aven asked for this load, once per time it did.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn was_asked(url: &str) -> bool {
+    let mut asked = ASKED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let at = asked.iter().position(|held| held == url);
+    at.is_some_and(|at| asked.remove(at).is_some())
+}
+
 /// The address a load should go to instead, when it is a new page carrying
 /// trackers and sends no form: `None` leaves the load as it is.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -85,6 +116,34 @@ mod tests {
             "a form sending its fields"
         );
         assert_eq!(replacement("https://example.com/a?id=1", true, false), None);
+        set(false);
+    }
+
+    #[test]
+    fn a_load_aven_asked_for_is_known_once_each_time() {
+        let _serial = SERIAL
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tracked = "https://example.com/asked?fbclid=x";
+        set(false);
+        asked(tracked);
+        assert!(!was_asked(tracked), "nothing is kept while turned off");
+        set(true);
+        asked("https://example.com/plain");
+        assert!(!was_asked("https://example.com/plain"), "nothing to clean");
+        asked(tracked);
+        asked(tracked);
+        assert!(was_asked(tracked) && was_asked(tracked));
+        assert!(!was_asked(tracked), "a page's own load to the same address");
+        for n in 0..=MAX_ASKED {
+            asked(&format!("https://example.com/{n}?fbclid=x"));
+        }
+        assert!(
+            !was_asked("https://example.com/0?fbclid=x"),
+            "the oldest goes"
+        );
+        assert!(was_asked("https://example.com/1?fbclid=x"));
+        ASKED.lock().unwrap().clear();
         set(false);
     }
 
