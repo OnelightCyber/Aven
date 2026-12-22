@@ -7,6 +7,7 @@
   import ThemeColors from "../appearance/ThemeColors.svelte";
   import FontPicker from "../appearance/FontPicker.svelte";
   import Setups from "../appearance/Setups.svelte";
+  import SidebarOptions from "../appearance/SidebarOptions.svelte";
   import { createThemeEditor } from "../../lib/theme-editor.svelte";
   import { codeFonts, installedCodeFonts } from "../../lib/code-fonts";
   import * as m from "$shared/i18n/messages";
@@ -162,26 +163,9 @@
       </div>
     </SettingsRow>
   {/if}
-  <SettingsRow
-    settingId="appearance.sidebar"
-    title={m.settings_sidebar()}
-    description={m.settings_sidebar_desc()}
-  >
-    <Select
-      label={m.settings_sidebar()}
-      labelHidden
-      value={preferences.value("sidebar.mode")}
-      disabled={preferences.saving()}
-      options={[
-        { value: "default", label: m.settings_expanded() },
-        IS_WINDOWS
-          ? { value: "compact", label: m.settings_compact() }
-          : { value: "hidden", label: m.settings_hidden() },
-      ]}
-      onchange={(v) => void preferences.set("sidebar.mode", v)}
-    />
-  </SettingsRow>
 </SettingsGroup>
+
+<SidebarOptions />
 
 <SettingsGroup title={m.look_typography()}>
   <FontPicker />
