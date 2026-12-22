@@ -20,6 +20,8 @@ export const SETUP_KEYS = [
   "ui.tab-layout",
   "sidebar.mode",
   "sidebar.apps",
+  "sidebar.player",
+  "sidebar.memory",
   "tabs.close-button",
   "tabs.new-position",
   "tabs.after-close",
