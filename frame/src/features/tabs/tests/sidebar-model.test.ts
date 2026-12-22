@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SidebarNodeView, SplitGroupView, TabView } from "$shared/ipc/bindings";
-import { sidebarDisplayUnits, sidebarTree } from "../lib/sidebar-model";
+import {
+  collapsedSidebarUnits,
+  foldedAwayTabs,
+  sidebarDisplayUnits,
+  sidebarTree,
+} from "../lib/sidebar-model";
 
 function tab(id: string): TabView {
   return {
@@ -26,7 +31,12 @@ function tabNode(
 describe("authoritative sidebar model", () => {
   it("preserves native section, pre-order, and folder depth", () => {
     const nodes: SidebarNodeView[] = [
-      { id: "f", parent_id: null, section: "pinned", kind: { type: "folder", name: "Work" } },
+      {
+        id: "f",
+        parent_id: null,
+        section: "pinned",
+        kind: { type: "folder", name: "Work", collapsed: false },
+      },
       tabNode("a", "pinned", "f"),
       tabNode("b"),
     ];
@@ -75,5 +85,50 @@ describe("authoritative sidebar model", () => {
     expect(
       sidebarDisplayUnits("today", tree.today, { members: ["a", "b"] }).map((unit) => unit.kind),
     ).toEqual(["tab"]);
+  });
+});
+
+describe("folders in the sidebar", () => {
+  const folderNode = (id: string, collapsed: boolean): SidebarNodeView => ({
+    id,
+    parent_id: null,
+    section: "today",
+    kind: { type: "folder", name: id, collapsed },
+  });
+  const all = ["a", "b", "c", "d"].map(tab);
+  const tree = (collapsed: boolean) =>
+    sidebarTree(
+      [
+        folderNode("f", collapsed),
+        tabNode("a", "today", "f"),
+        tabNode("b", "today", "f"),
+        folderNode("g", false),
+        tabNode("c", "today", "g"),
+        tabNode("d"),
+      ],
+      all,
+    );
+
+  it("hides what a folded folder holds and nothing after it", () => {
+    expect([...collapsedSidebarUnits(tree(true).today, "d")]).toEqual(["tab:a", "tab:b"]);
+    expect([...collapsedSidebarUnits(tree(false).today, "d")]).toEqual([]);
+  });
+
+  it("keeps the tab in front in reach, alone or in its split", () => {
+    expect([...collapsedSidebarUnits(tree(true).today, "b")]).toEqual(["tab:a"]);
+    const units = sidebarDisplayUnits("today", tree(true).today, { members: ["a", "b"] });
+    expect(units.map((unit) => unit.kind)).toEqual(["folder", "split", "folder", "tab", "tab"]);
+    expect([...collapsedSidebarUnits(units, "b")]).toEqual([]);
+    expect([...collapsedSidebarUnits(units, "d")]).toEqual(["split:today"]);
+  });
+
+  it("gives the rail the same tabs without their folders", () => {
+    expect([...foldedAwayTabs(tree(true), "a")]).toEqual(["b"]);
+    expect([...foldedAwayTabs(tree(false), "d")]).toEqual([]);
+  });
+
+  it("does not draw a split across the edge of a folder as one row", () => {
+    const units = sidebarDisplayUnits("today", tree(false).today, { members: ["b", "d"] });
+    expect(units.every((unit) => unit.kind !== "split")).toBe(true);
   });
 });
