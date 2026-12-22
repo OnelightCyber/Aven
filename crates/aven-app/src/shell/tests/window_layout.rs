@@ -30,6 +30,35 @@ fn split_shows_both_panes_close_collapses() {
 }
 
 #[test]
+fn closing_the_half_in_front_keeps_the_page_beside_it() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let mut open = |site: &str| {
+        shell.handle(Command::Open);
+        let id = active_id(&screen);
+        shell.handle(Command::Navigate {
+            id,
+            input: site.into(),
+        });
+        id
+    };
+    let (beside, front, other) = (open("a.example"), open("b.example"), open("c.example"));
+    shell.handle(Command::Activate(front));
+    shell.handle(Command::SplitWith {
+        other: beside,
+        axis: Axis::Row,
+    });
+    assert_eq!(engine.last_layout().len(), 2);
+
+    shell.handle(Command::Close(front));
+    assert_eq!(active_id(&screen), beside);
+    assert_eq!(engine.last_layout(), vec![beside.to_string()]);
+    // With nothing beside it, the next tab takes over as before.
+    shell.handle(Command::Close(beside));
+    assert_eq!(active_id(&screen), other);
+}
+
+#[test]
 fn split_layout_enforces_native_renderer_ceiling() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
