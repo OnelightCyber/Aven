@@ -2,8 +2,9 @@
 """Write the third-party notices shipped inside Aven's installers.
 
 Covers every non-workspace crate linked into the desktop app for the release
-targets (including the vendored forks) and every production npm package in the
-frame bundle, each with the license and notice texts it ships.
+targets (including the vendored forks), every production npm package in the
+frame bundle and the scripts compiled in as text, each with the license and
+notice texts it ships.
 """
 
 import argparse
@@ -12,9 +13,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+READABILITY = ROOT / "vendor/readability"
 TARGETS = ("aarch64-apple-darwin", "x86_64-pc-windows-msvc")
 LICENSE_FILE = re.compile(r"^(licen[cs]e|copying|notice|copyright)([-_.].*)?$", re.IGNORECASE)
 RULE = "=" * 78
@@ -163,6 +166,11 @@ def main() -> int:
     for package in npm_packages():
         sections.append(section(package["name"], package["version"], package["license"],
                                 package["homepage"], license_texts(package["path"])))
+
+    # Compiled in as text: no package manager knows of it.
+    fork = tomllib.loads((READABILITY / "FORK.toml").read_text(encoding="utf-8"))["upstream"]
+    sections.append(section("Readability", fork["version"], fork["license"],
+                            fork["repository"], license_texts(READABILITY)))
 
     header = (
         "Aven third-party notices\n\n"
