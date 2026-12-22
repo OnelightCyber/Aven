@@ -17,6 +17,16 @@ pub(crate) fn app_relaunch(caller: WebviewWindow, app: tauri::AppHandle) -> bool
     if shutdown_started(&app) || resource_close::is_closing() || updates::blocks_exit(&app) {
         return false;
     }
+    let close_app = app.clone();
+    resource_close::confirm_waiting_downloads(&app, move |quit| {
+        if quit {
+            close_and_restart(close_app);
+        }
+    });
+    true
+}
+
+fn close_and_restart(app: tauri::AppHandle) {
     let exit_app = app.clone();
     resource_close::request_with_result(app, move |saved| {
         // Unsaved work the person kept open cancels the restart, as it
@@ -28,7 +38,6 @@ pub(crate) fn app_relaunch(caller: WebviewWindow, app: tauri::AppHandle) -> bool
         AFTER_EXIT.store(true, Ordering::Release);
         exit_app.exit(0);
     });
-    true
 }
 
 /// An exit the app refused is no restart; a later quit must not become one.
