@@ -314,6 +314,8 @@ impl EngineHost {
         crate::platform::imp::page_glow::forget(id);
         #[cfg(target_os = "windows")]
         crate::tab_volume::forget_view(id);
+        #[cfg(target_os = "windows")]
+        crate::page_forms::forget(id);
         let removed = self.views.remove(&id);
         self.navigation_snapshots.remove(&id);
         self.partitions.remove(&id);
