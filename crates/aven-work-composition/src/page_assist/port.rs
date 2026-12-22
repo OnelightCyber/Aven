@@ -346,6 +346,11 @@ pub trait Tabs: Send + Sync {
     ) -> BoxFuture<'a, Option<String>>;
     /// Loads `url` in `tab`, as the address field would; false when refused.
     fn navigate(&self, profile: &ProfileId, tab: &str, url: &str) -> bool;
+    /// Brings `tab` to the front, as a click on it does; false when refused.
+    fn show(&self, profile: &ProfileId, tab: &str) -> bool;
+    /// Closes `tab` as the person would, so it can be reopened; false when
+    /// refused.
+    fn close(&self, profile: &ProfileId, tab: &str) -> bool;
     /// The person's own search engine's results address for `query`.
     fn search_url(&self, profile: &ProfileId, query: &str) -> Option<String>;
 }
