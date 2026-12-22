@@ -104,3 +104,21 @@ export class TabProjectionModel {
     return true;
   }
 }
+
+/** Whether an open tab shows the same address as another tab of the space.
+ *  Kept tabs count as the other, never as the one too many. */
+export function repeatsAddress({ nodes, tabs }: Pick<ItemsState, "nodes" | "tabs">): boolean {
+  const open = new Set(
+    nodes.flatMap((node) =>
+      node.kind.type === "tab" && node.section === "today" ? [node.kind.tab_id] : [],
+    ),
+  );
+  const seen = new Map<string, boolean>();
+  for (const tab of tabs) {
+    if (!tab.url || (tab.content ?? "web") !== "web") continue;
+    const openBefore = seen.get(tab.url);
+    if (openBefore !== undefined && (openBefore || open.has(tab.id))) return true;
+    seen.set(tab.url, open.has(tab.id));
+  }
+  return false;
+}
