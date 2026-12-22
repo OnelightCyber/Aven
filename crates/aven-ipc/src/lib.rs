@@ -155,6 +155,9 @@ pub enum PageRequestView {
     InsecureAutofill { host: String },
     /// The page stopped responding: wait for it, or reload it.
     Unresponsive,
+    /// The page kept the person from leaving: leave it, or stay. `site` is
+    /// the page's host, when it can be trusted from now on.
+    Holding { site: Option<String> },
 }
 
 /// What the person typed into a sign-in prompt. Deliberately not Debug or
