@@ -120,6 +120,11 @@ and opacity; preserve reduced-motion paths. Keyed list departures use inert ghos
 stripped of native sentinels. Reuse list motion, selection-plate and sidebar-shape
 helpers rather than creating competing gesture or measurement loops.
 
+A folder is one more row of the tab list, one level deep, its tabs the rows below
+it. Native owns what is in it and whether it is folded, and never hides the tab in
+front; the rail shows the same tabs flat. `session/reorder.ts` alone decides from
+the pointer whether a drop is in a folder or beside it.
+
 Notes/Tasks hosts need explicit width, flex growth and zero minimum width with
 inline-size containment. Test list/detail navigation in both actual ToolSlot hosts.
 Only an open note mounts its lazy editor; list previews come from the native index.
