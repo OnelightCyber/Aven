@@ -34,8 +34,9 @@
   const drag = new RowDrag({
     list: () => list,
     reorder: () => ({ essential: true }),
-    drop: ({ id, x, y, over, before, page }) => {
-      if (over?.closest("[data-tabs-drop]")) void tabDrag.move(id, false, before);
+    drop: ({ id, x, y, over, folder, before, page }) => {
+      if (over?.closest("[data-tabs-drop]"))
+        void tabDrag.move(id, { essential: false, folder, before });
       else if (page) tabs.dropTab(id, x, y);
     },
   });
