@@ -979,6 +979,14 @@ impl Shell {
             self.clean_links = value != "false";
             self.engine.set_clean_links(self.clean_links);
         }
+        if key == aven_core::preferences::PASSWORDS_OFFER {
+            self.offers_passwords = value != "false";
+            self.publish_form_offers();
+        }
+        if key == aven_core::preferences::ADDRESSES_OFFER {
+            self.offers_addresses = value != "false";
+            self.publish_form_offers();
+        }
         if key == "privacy.cookie-banners" && self.consent_refusal != (value == "true") {
             self.consent_refusal = value == "true";
             self.engine.set_consent_refusal(self.consent_refusal);
