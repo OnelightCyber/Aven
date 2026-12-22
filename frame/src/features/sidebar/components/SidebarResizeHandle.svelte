@@ -112,9 +112,10 @@
       // resizes it once, as the column does, and never snaps it to the rail.
     } else {
       pending = Math.max(COMPACT_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value));
-      // Preview where release lands, including the snap to the rail.
+      // Preview where release lands: past the threshold the column goes to
+      // the rail or away, and the guide says so from the rail's own place.
       const landing = resolveDragWidth(pending);
-      pending = landing.mode === "compact" ? COMPACT_WIDTH : landing.expanded;
+      pending = landing.mode === "default" ? landing.expanded : COMPACT_WIDTH;
     }
     guide = pending;
     if (frame !== 0) return;
