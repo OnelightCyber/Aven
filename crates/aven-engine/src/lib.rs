@@ -25,6 +25,7 @@ mod force_dark;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod fullscreen;
 mod haptics;
+pub mod held_notifications;
 #[cfg(any(target_os = "windows", test))]
 mod history_list;
 mod host;
@@ -1819,6 +1820,19 @@ pub fn downloads_in_progress(done: impl FnOnce(bool) + 'static) -> bool {
             host.downloads
                 .as_ref()
                 .is_some_and(|downloads| downloads.in_progress()),
+        );
+    })
+}
+
+/// Reports how many downloads game mode paused and has yet to resume. Call on
+/// the native main thread; false means `done` will not be called.
+#[cfg(target_os = "windows")]
+pub fn downloads_held_for_game(done: impl FnOnce(usize) + 'static) -> bool {
+    host::try_with(move |host| {
+        done(
+            host.downloads
+                .as_ref()
+                .map_or(0, |downloads| downloads.held_for_game()),
         );
     })
 }
@@ -4057,6 +4071,19 @@ impl Engine for WebviewEngine {
         let _ = self.run(move || {
             let _ = host::try_with(move |host| host.apply_network_limit(kilobits_per_second));
         });
+    }
+
+    fn hold_downloads_for_game(&self, on: bool) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| {
+                if let Some(downloads) = &host.downloads {
+                    downloads.hold_for_game(on);
+                }
+            });
+        });
+        #[cfg(not(target_os = "windows"))]
+        let _ = on;
     }
 
     fn set_shortcuts(&self, shortcuts: Vec<Shortcut>) {
