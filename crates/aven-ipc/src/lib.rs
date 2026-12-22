@@ -741,6 +741,105 @@ pub enum ReadAloudStateV1 {
     Unavailable,
 }
 
+/// How much of the page a picture shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotAreaV1 {
+    Visible,
+    Whole,
+}
+
+/// Why there is no picture, or why it went nowhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotRefusalV1 {
+    NoPage,
+    Asleep,
+    Hidden,
+    FullScreen,
+    Moved,
+    TooLarge,
+    Failed,
+    /// The picture is no longer kept.
+    Gone,
+    Clipboard,
+    Disk,
+}
+
+/// A picture kept for the person to choose from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct ScreenshotTakenV1 {
+    pub id: String,
+    /// Where the interface shows it from.
+    pub address: String,
+    /// In the picture's own pixels.
+    pub width: u32,
+    pub height: u32,
+    /// The page goes on past it.
+    pub cut: bool,
+    /// The page's place in the window, in the interface's pixels.
+    pub left: f64,
+    pub top: f64,
+    pub shown_width: f64,
+    pub shown_height: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ScreenshotAnswerV1 {
+    Taken(ScreenshotTakenV1),
+    Refused { reason: ScreenshotRefusalV1 },
+}
+
+/// The part of a picture the person chose, in the picture's pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ScreenshotPartV1 {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotKeepV1 {
+    Copy,
+    Save,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ScreenshotKeptV1 {
+    Copied,
+    Saved,
+    Refused { reason: ScreenshotRefusalV1 },
+}
+
+/// What the person asks of the reader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReaderActionV1 {
+    Toggle,
+    Close,
+    State,
+}
+
+/// Where the reader is, or what became of opening it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReaderStateV1 {
+    Open,
+    /// Closed, on a page that looks like an article.
+    Article,
+    /// Closed, on any other page.
+    Plain,
+    /// The page has no article to show.
+    Nothing,
+    TooLarge,
+    /// No page in front, or it could not be asked.
+    Unavailable,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskTabState {
