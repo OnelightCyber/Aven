@@ -13,6 +13,7 @@
 <script lang="ts">
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
   import Icon from "../Icon/Icon.svelte";
+  import LoadingRing from "../LoadingRing/LoadingRing.svelte";
   import IconButton from "../IconButton/IconButton.svelte";
   import { duration, reducedMotion } from "$shared/lib/motion";
 
@@ -74,7 +75,7 @@
     aria-busy={pending || undefined}
     {onclick}
   >
-    {#if pending}<span class="orbit" aria-hidden="true"></span>{:else if icon}<Icon
+    {#if pending}<span class="orbit"><LoadingRing /></span>{:else if icon}<Icon
         {icon}
         size={14}
       />{/if}
@@ -309,10 +310,6 @@
     flex: none;
     inline-size: 12px;
     block-size: 12px;
-    border-radius: var(--radius-capsule);
-    background: conic-gradient(from 0deg, transparent 20%, currentcolor);
-    mask: radial-gradient(farthest-side, transparent calc(100% - 2px), black calc(100% - 1.5px));
-    animation: sidebar-card-orbit 0.9s linear infinite;
   }
 
   .sidebar-card:focus-visible,
@@ -336,22 +333,11 @@
     }
   }
 
-  @keyframes sidebar-card-orbit {
-    to {
-      rotate: 1turn;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .sidebar-card,
     .sidebar-card.leaving {
       animation: none;
       transition: none;
-    }
-
-    .orbit {
-      animation: none;
-      opacity: 0.6;
     }
   }
 
