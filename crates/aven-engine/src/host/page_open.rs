@@ -258,6 +258,10 @@ impl EngineHost {
         if crate::consent::wanted() {
             crate::consent::apply(&view.view, true);
         }
+        #[cfg(target_os = "windows")]
+        let mut view = view;
+        #[cfg(target_os = "windows")]
+        view.watch_for_scams(child, &self.sink, crate::scam_guard::wanted());
         self.partitions.insert(child, partition);
         self.views.insert(child, view);
         self.watch_forms(child);
