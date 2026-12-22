@@ -5,9 +5,11 @@
 -->
 <script lang="ts">
   import {
+    BookOpen01Icon,
     Delete02Icon,
     Download01Icon,
     HourglassIcon,
+    Image01Icon,
     Link04Icon,
   } from "@hugeicons/core-free-icons";
   import * as notices from "$session/notice.svelte";
@@ -18,6 +20,8 @@
     download: Download01Icon,
     focus: HourglassIcon,
     data: Delete02Icon,
+    picture: Image01Icon,
+    reader: BookOpen01Icon,
   };
   /** A glyph reads faster than a sentence, so it leaves sooner. */
   const LINGER = 1600;
