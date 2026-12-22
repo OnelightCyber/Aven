@@ -389,6 +389,29 @@ test("a receiving download can be paused and then resumed, and a pause is not sh
   await screen.unmount();
 });
 
+test("a download that waits for a game says so and can still be resumed by hand", async () => {
+  const profile = "00000000000000000000000001";
+  const held: DownloadView = {
+    ...base,
+    filename: "game.zip",
+    state: "paused",
+    held_for_game: true,
+  };
+  serving(held, (call) =>
+    call.kind === "resume"
+      ? { ...held, revision: "00000002", state: "receiving", held_for_game: false }
+      : null,
+  );
+  const screen = await render(DownloadsList, { profile });
+  await expect.element(page.getByText("Paused while you play", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "resume", id: base.id });
+  await expect
+    .element(page.getByText("Paused while you play", { exact: true }))
+    .not.toBeInTheDocument();
+  await screen.unmount();
+});
+
 test("a download of a risky type asks before it is kept and can be deleted instead", async () => {
   const profile = "00000000000000000000000001";
   serving({ ...base, revision: "00000002", state: "held", received: "100" }, (call) =>
