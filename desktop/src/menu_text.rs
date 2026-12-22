@@ -44,6 +44,16 @@ fn translated(tag: &str) -> Option<&'static str> {
         })
 }
 
+/// The interface language shown, by its tag.
+#[cfg_attr(not(feature = "work-product"), allow(dead_code))]
+pub(crate) fn language() -> &'static str {
+    SHOWN
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .map_or("en", |(locale, _)| *locale)
+}
+
 /// Follows `ui.language`, resolving "system" the way the frame does: the
 /// first of the system's languages Aven is translated into. Returns
 /// whether the language shown changed, so the menus can be rebuilt.
