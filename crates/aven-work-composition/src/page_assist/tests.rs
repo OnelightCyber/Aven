@@ -378,6 +378,14 @@ impl Tabs for FakeTabs {
         );
         true
     }
+    fn show(&self, _profile: &ProfileId, tab: &str) -> bool {
+        self.0.lock().unwrap().push(format!("show {tab}"));
+        true
+    }
+    fn close(&self, _profile: &ProfileId, tab: &str) -> bool {
+        self.0.lock().unwrap().push(format!("close {tab}"));
+        true
+    }
     fn search_url(&self, _profile: &ProfileId, query: &str) -> Option<String> {
         let base = self
             .2
@@ -895,7 +903,7 @@ async fn an_answer_streams_with_cites_from_the_page_and_is_stored() {
         request.max_output_tokens >= 8_000,
         "room to think and still write"
     );
-    assert_eq!(request.tools.len(), 9);
+    assert_eq!(request.tools.len(), 11);
     assert!(h
         .request_text(0)
         .contains("<<<PAGE a\nhost: news.ycombinator.com"));
@@ -2064,6 +2072,117 @@ async fn search_approval_names_the_complete_custom_origin() {
         assert!(h.service.stop(SPACE));
         h.settle().await;
     }
+}
+
+#[tokio::test]
+async fn an_open_tab_is_brought_to_the_front_without_asking() {
+    let h = harness(vec![
+        tool("list_tabs", json!({})),
+        tool("show_tab", json!({"tab": "t2"})),
+        tool("show_tab", json!({"tab": "t9"})),
+        say("There it is."),
+    ]);
+    h.ask("Show me the docs tab", true).await.unwrap();
+    h.settle().await;
+    assert_eq!(*h.tabs.0.lock().unwrap(), ["show tab-2"]);
+    let PageAssistBlockV1::Steps { steps } = &h.blocks().await[0] else {
+        panic!()
+    };
+    assert_eq!(steps[0].label, "Show \"Docs\"");
+    assert_eq!(steps[0].state, PageAssistStepStateV1::Done);
+}
+
+#[tokio::test]
+async fn tabs_close_only_once_the_person_approves_the_list() {
+    for decision in [PageAssistDecisionV1::Approve, PageAssistDecisionV1::Decline] {
+        let h = harness(vec![
+            tool("list_tabs", json!({})),
+            tool("close_tabs", json!({"tabs": ["t2", "t2"]})),
+            say("Done."),
+        ]);
+        h.ask("Close the docs", true).await.unwrap();
+        h.waiting().await;
+        assert!(h.tabs.0.lock().unwrap().is_empty(), "nothing closes first");
+        let PageAssistBlockV1::CloseTabs { tabs, state } = &h.blocks().await[0] else {
+            panic!()
+        };
+        assert_eq!(*state, PageAssistStepStateV1::Confirm);
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].title, "Docs");
+        assert_eq!(tabs[0].host, "docs.example.com");
+        let conversation = h.conversation().await;
+        assert!(h.service.decide(&conversation, 2, 0, decision));
+        h.settle().await;
+        let approved = decision == PageAssistDecisionV1::Approve;
+        let closed: &[&str] = if approved { &["close tab-2"] } else { &[] };
+        assert_eq!(*h.tabs.0.lock().unwrap(), closed);
+        let PageAssistBlockV1::CloseTabs { state, .. } = &h.blocks().await[0] else {
+            panic!()
+        };
+        assert_eq!(
+            *state,
+            if approved {
+                PageAssistStepStateV1::Done
+            } else {
+                PageAssistStepStateV1::Declined
+            }
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_tab_that_moved_on_while_the_list_waited_stays_open() {
+    let h = harness(vec![
+        tool("list_tabs", json!({})),
+        tool("close_tabs", json!({"tabs": ["t2"]})),
+        say("Done."),
+    ]);
+    h.ask("Close the docs", true).await.unwrap();
+    h.waiting().await;
+    h.page.lock().listed_tabs = Some(vec![TabSummary {
+        id: "tab-2".into(),
+        title: "Draft".into(),
+        url: Some("https://mail.example.com/draft".into()),
+    }]);
+    let conversation = h.conversation().await;
+    assert!(h
+        .service
+        .decide(&conversation, 2, 0, PageAssistDecisionV1::Approve));
+    h.settle().await;
+    assert!(h.tabs.0.lock().unwrap().is_empty());
+    assert!(matches!(
+        &h.blocks().await[0],
+        PageAssistBlockV1::CloseTabs {
+            state: PageAssistStepStateV1::Failed,
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn an_unknown_handle_or_a_stop_closes_nothing() {
+    let h = harness(vec![
+        tool("list_tabs", json!({})),
+        tool("close_tabs", json!({"tabs": ["t2", "t9"]})),
+        say("Which one?"),
+    ]);
+    h.ask("Close the docs", true).await.unwrap();
+    h.settle().await;
+    assert!(h.tabs.0.lock().unwrap().is_empty());
+
+    let h = harness(vec![
+        tool("list_tabs", json!({})),
+        tool("close_tabs", json!({"tabs": ["t2"]})),
+    ]);
+    h.ask("Close the docs", true).await.unwrap();
+    h.waiting().await;
+    let conversation = h.conversation().await;
+    assert!(h.service.stop(SPACE));
+    h.settle().await;
+    assert!(!h
+        .service
+        .decide(&conversation, 2, 0, PageAssistDecisionV1::Approve));
+    assert!(h.tabs.0.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
