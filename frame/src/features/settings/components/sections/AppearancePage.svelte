@@ -122,6 +122,14 @@
   {/if}
 </SettingsGroup>
 
+{#if IS_WINDOWS}
+  <SettingsGroup title={m.settings_reader()} description={m.settings_reader_help()}>
+    <PreferenceSelect id="reader.theme" preference="reader.theme" />
+    <PreferenceSelect id="reader.text-size" preference="reader.text-size" />
+    <PreferenceSelect id="reader.width" preference="reader.width" />
+  </SettingsGroup>
+{/if}
+
 <SettingsGroup title={m.look_theme()} description={m.look_theme_desc()}>
   <ThemeGallery {editor} {mode} />
 </SettingsGroup>
