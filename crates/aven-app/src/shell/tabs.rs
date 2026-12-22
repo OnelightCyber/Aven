@@ -313,8 +313,13 @@ impl Shell {
         let Some(win) = self.windows.focused_mut() else {
             return NativeWork::default();
         };
+        let mut beside = Vec::new();
         if let Some(tree) = win.splits.take() {
+            let split = tree.contains(id);
             win.splits = tree.remove(id);
+            if let Some(rest) = win.splits.as_ref().filter(|_| split) {
+                beside = rest.tabs();
+            }
         }
         let space = win.space;
         let profile = win.profile;
@@ -331,7 +336,15 @@ impl Shell {
             self.remember_closed(closed);
         }
         if was_active {
-            fx.extend(self.take_over(profile, space, pos));
+            // The page beside it stays on screen: closing one half of a split
+            // must not bring a third tab over the other.
+            let stays = beside
+                .into_iter()
+                .max_by_key(|id| self.residency.last_focus.get(id).copied());
+            fx.extend(match stays {
+                Some(stays) => self.focus_tab(stays),
+                None => self.take_over(profile, space, pos),
+            });
         }
         // Put back after the successor is chosen, so closing never refocuses
         // and reloads the Essential it just ended.
@@ -549,6 +562,7 @@ impl Shell {
             };
             self.recent_tabs.forget(item);
             self.tab_previews.forget(item);
+            self.reading.take_if(|reading| reading.is_of(item));
             self.sources.retain(|held| held != item);
             if let Some(profile) = self.profile_of_item(item) {
                 self.engine.forget_discarded_state(profile, Some(item));
