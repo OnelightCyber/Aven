@@ -411,6 +411,7 @@
         bookmarkReveal.request(command.id.slice("bookmark.added=".length));
         toolHost.open("bookmarks");
       }
+      if (command.id === "bookmark.failed") notices.show(m.bookmarks_add_failed());
       if (command.id === "extensions.manage") void browserPage.open("extensions");
       if (command.id === "protection.site") void toggleSiteProtection();
       if (command.id === "protection.hide") void hideElements();
@@ -506,7 +507,7 @@
      first time there is one. -->
 {#snippet player(
   compact: boolean,
-)}{#if mediaPlayer.view()}{#await loadMediaPlayer() then { default: MediaPlayer }}<MediaPlayer
+)}{#if mediaPlayer.view() && preferences.value("sidebar.player") === "true"}{#await loadMediaPlayer() then { default: MediaPlayer }}<MediaPlayer
         {compact}
       />{/await}{/if}{/snippet}
 
@@ -634,7 +635,7 @@
              its foot names the scope and closes it. -->
         <PrivateBar />{:else}<Dock>
           {#snippet above()}
-            <ResourceMeter />
+            {#if preferences.value("sidebar.memory") === "true"}<ResourceMeter />{/if}
             <ReadAloudChip />
             <div
               class="dock-sites"
