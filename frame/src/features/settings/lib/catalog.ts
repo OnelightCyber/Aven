@@ -436,6 +436,13 @@ export const fields = {
     description: m.privacy_cookie_banners_help,
     initial: true,
   },
+  "privacy.scam-guard": {
+    section: "privacy",
+    windowsOnly: true,
+    label: m.privacy_scam_guard,
+    description: m.privacy_scam_guard_help,
+    initial: true,
+  },
   "privacy.streamer-mode": {
     section: "privacy",
     label: m.privacy_streamer,
