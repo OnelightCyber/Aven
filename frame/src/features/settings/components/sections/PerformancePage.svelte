@@ -26,7 +26,13 @@
   ><PreferenceSwitch
     id="performance.game-mode"
     preference="performance.game-mode"
-  /><PreferenceSelect
+  />{#if IS_WINDOWS}<PreferenceSwitch
+      id="performance.game-downloads"
+      preference="performance.game-downloads"
+    /><PreferenceSwitch
+      id="performance.game-notifications"
+      preference="performance.game-notifications"
+    />{/if}<PreferenceSelect
     id="performance.memory-cap"
     preference="performance.memory-cap"
   /><PreferenceSelect id="performance.cpu-cap" preference="performance.cpu-cap" /><PreferenceSelect
