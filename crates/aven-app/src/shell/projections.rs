@@ -548,6 +548,9 @@ impl Shell {
                 )
             });
         }
+        if let Some(aven_ipc::PageRequestView::Holding { site }) = view.page_request.as_mut() {
+            *site = self.trustable_site(id);
+        }
         view.availability = self.capacity_presentation(id).or_else(|| {
             (!tab.has_view()
                 && tab.url.is_some()
@@ -781,6 +784,9 @@ fn tab_view(
                 }
             }
             aven_core::item::PageRequest::Unresponsive => aven_ipc::PageRequestView::Unresponsive,
+            aven_core::item::PageRequest::Holding => {
+                aven_ipc::PageRequestView::Holding { site: None }
+            }
         }),
         page_request_serial: tab.page_request.as_ref().map(|_| tab.page_request_serial),
         availability: None,
