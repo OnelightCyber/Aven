@@ -185,6 +185,26 @@ test("wears the look it is given, and a new one while it shows", async () => {
   expect(article().getBoundingClientRect().width).toBeLessThan(narrow);
 });
 
+test("the page's scroll bar takes the reader's color, and its own back", async () => {
+  const { win, reader, open } = await shown(`${STORY}<div style="height: 3000px"></div>`, HEAD);
+  // A page may dress itself the same way: its own sheets stay.
+  const own = new (win as typeof globalThis & Window).CSSStyleSheet();
+  own.replaceSync(":root { scrollbar-color: red blue }");
+  win.document.adoptedStyleSheets.push(own);
+  const bar = () => win.getComputedStyle(win.document.documentElement).scrollbarColor;
+  const width = win.document.documentElement.clientWidth;
+  const before = bar();
+  open({ ...LOOK, theme: "sepia" });
+  expect(bar()).toBe("rgb(246, 236, 217) rgb(246, 236, 217)");
+  reader.wear({ ...LOOK, theme: "dark" });
+  expect(bar()).toBe("rgb(24, 24, 27) rgb(24, 24, 27)");
+  // The page is not laid out again for it.
+  expect(win.document.documentElement.clientWidth).toBe(width);
+  reader.close();
+  expect(bar()).toBe(before);
+  expect(win.document.adoptedStyleSheets).toEqual([own]);
+});
+
 test("what is read aloud is the article, and nothing once it is closed", async () => {
   const { reader, open } = await shown(STORY, HEAD);
   expect(reader.text()).toBe("");
