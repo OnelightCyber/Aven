@@ -29,6 +29,8 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import TextArea from "$shared/ui/TextArea";
+  import Addresses from "../vault/Addresses.svelte";
+  import PageOfferSettings from "../vault/PageOfferSettings.svelte";
 
   // Sign-ins, secure notes, API keys and two-factor codes, sealed on this
   // computer. Secrets come up only when asked for, one at a time.
@@ -299,6 +301,8 @@
   }
 </script>
 
+<PageOfferSettings {profile} />
+
 <SettingsGroup title={m.vault_import_title()} description={m.vault_import_help()}>
   <SettingsRow title={m.vault_import_row()} description={m.vault_import_how()}>
     <Button
@@ -496,6 +500,8 @@
     </ul>
   {/if}
 </SettingsGroup>
+
+<Addresses {profile} />
 
 <style>
   .toolbar,
