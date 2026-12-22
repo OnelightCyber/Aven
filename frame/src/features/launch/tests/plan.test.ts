@@ -1,56 +1,74 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { NAME_BOX, NAME_DOTS } from "../lib/dots";
-import { LAUNCH, launchWanted, nameWidth, plan } from "../lib/plan";
+import { LAUNCH, launchWanted, openingAt, type Opening } from "../lib/plan";
+import { OPENING } from "$shared/sky/opening";
 
-describe("launch formation", () => {
-  it("draws exactly the dots of the published wordmark", () => {
-    const svg = readFileSync("public/aven-wordmark.svg", "utf8");
-    const [, width, height] = /viewBox="0 0 (\d+) (\d+)"/u.exec(svg) ?? [];
-    expect([Number(width), Number(height)]).toEqual([NAME_BOX.width, NAME_BOX.height]);
-    const circles = [...svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/gu)].map((match) =>
-      match.slice(1).map(Number),
-    );
-    expect(circles).toEqual(NAME_DOTS.map((dot) => [...dot]));
+const at = (width: number, height: number, density = 1): Opening => {
+  const opening = openingAt(width, height, density);
+  if (!opening) throw new Error("no opening");
+  return opening;
+};
+
+describe("launch opening", () => {
+  it("covers the window with the page at every shape and density", () => {
+    for (const [width, height] of [
+      [1200, 801],
+      [1920, 1040],
+      [3440, 1400],
+      [500, 900],
+    ] as const)
+      for (const density of [1, 1.25, 1.5, 2]) {
+        const { page, sky } = at(width, height, density);
+        expect(page.width).toBeGreaterThan(width);
+        expect(page.height).toBeGreaterThan(height);
+        // The print reaches past the window's edges on every side.
+        expect(sky.width).toBeGreaterThanOrEqual((page.width + width) / 2);
+        expect(sky.height).toBeGreaterThanOrEqual((page.height + height) / 2);
+        expect(Number.isInteger(sky.frame.columns) && Number.isInteger(sky.frame.rows)).toBe(true);
+      }
   });
 
-  it("brings every dot up close to its place, so the name is what is seen", () => {
-    for (const dot of plan(468).dots) {
-      expect(Math.hypot(dot.dx, dot.dy)).toBeLessThanOrEqual(18);
+  it("prints about as many dots in any window, so a large one costs no more", () => {
+    const dots = ([width, height]: [number, number]) => {
+      const { frame } = at(width, height).sky;
+      return frame.columns * frame.rows;
+    };
+    expect(dots([3840, 2100])).toBeLessThan(dots([1200, 800]) * 1.3);
+  });
+
+  it("stands the name where the page holds it, whole and centred in the window", () => {
+    for (const [width, height] of [
+      [1200, 801],
+      [1920, 1040],
+    ] as const) {
+      const { page, air, name } = at(width, height);
+      const left = (width - page.width) / 2 + air.x + name.x;
+      const top = (height - page.height) / 2 + air.y + name.y;
+      expect(left + name.w / 2).toBeCloseTo(width / 2, 0);
+      expect(top).toBeGreaterThan(0);
+      expect(top + name.h).toBeLessThan(height / 2);
+      expect(name.w / name.h).toBeCloseTo(OPENING.name.w / OPENING.name.h, 5);
     }
   });
 
-  it("lands every dot inside the name, the same way on every launch", () => {
-    const width = 468;
-    const first = plan(width);
-    expect(plan(width)).toEqual(first);
-    expect(first.dots).toHaveLength(NAME_DOTS.length);
-    for (const dot of first.dots) {
-      expect(dot.left).toBeGreaterThanOrEqual(-dot.size);
-      expect(dot.left + dot.size).toBeLessThanOrEqual(width + dot.size);
-      expect(dot.top + dot.size).toBeLessThanOrEqual(first.height + dot.size);
-      expect(dot.size).toBeGreaterThan(0);
-    }
+  it("gives the dots room to rise, down to the foot of the window", () => {
+    const { page, air, name, floor } = at(1200, 801);
+    expect(floor).toBeGreaterThan(name.y + name.h);
+    expect(floor).toBeLessThanOrEqual(air.h);
+    expect((801 - page.height) / 2 + air.y + air.h).toBeCloseTo(801, 5);
   });
 
-  it("finishes every movement before the cover fades, and the cover before it is done", () => {
-    const { dots } = plan(468);
-    const landed = Math.max(...dots.map((dot) => dot.delay + LAUNCH.land));
-    expect(landed).toBeLessThanOrEqual(LAUNCH.fadeAt);
-    const glinted = Math.max(...dots.map((dot) => dot.glint + LAUNCH.glint));
-    expect(glinted).toBeLessThanOrEqual(LAUNCH.doneAt);
-    expect(LAUNCH.fadeAt + LAUNCH.fade).toBeLessThanOrEqual(LAUNCH.doneAt);
-    // The name stays whole a while before it fades, and the page waits at
-    // most a second and a half after the window shows.
+  it("lays out nothing for a window without a size", () => {
+    expect(openingAt(0, 800, 1)).toBeNull();
+    expect(openingAt(1200, 0, 1)).toBeNull();
+    expect(openingAt(-1, -1, 1)).toBeNull();
+    expect(openingAt(1200, 800, Number.NaN)).toBeNull();
+  });
+
+  it("lets the name stand whole before the cover fades, and never holds a page for long", () => {
+    const landed = LAUNCH.gather * 0.9;
     expect(LAUNCH.fadeAt - landed).toBeGreaterThanOrEqual(400);
-    expect(LAUNCH.doneAt).toBeLessThanOrEqual(1500);
-  });
-
-  it("draws the name at most 468 pixels wide, less in a narrow window", () => {
-    expect(nameWidth(1920)).toBe(468);
-    expect(nameWidth(800)).toBe(336);
-    expect(nameWidth(0)).toBe(0);
-    expect(nameWidth(-10)).toBe(0);
+    expect(LAUNCH.fadeAt + LAUNCH.fade).toBeLessThanOrEqual(LAUNCH.doneAt);
+    expect(LAUNCH.doneAt).toBeLessThanOrEqual(2200);
   });
 
   it("plays only when it is wanted, never with reduced motion or a game in front", () => {
