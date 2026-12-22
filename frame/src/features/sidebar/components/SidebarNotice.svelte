@@ -1,8 +1,10 @@
 <script lang="ts">
   import {
+    BookOpen01Icon,
     Delete02Icon,
     Download01Icon,
     HourglassIcon,
+    Image01Icon,
     Link04Icon,
   } from "@hugeicons/core-free-icons";
   import * as attention from "$session/attention.svelte";
@@ -19,6 +21,8 @@
     download: Download01Icon,
     focus: HourglassIcon,
     data: Delete02Icon,
+    picture: Image01Icon,
+    reader: BookOpen01Icon,
   };
 
   let current = $derived(notices.notice());
