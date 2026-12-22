@@ -1124,6 +1124,26 @@ pub trait Engine {
     fn read_aloud(&self, _id: ItemId, _action: crate::read_aloud::Action, done: ReadAloudDone) {
         done(crate::read_aloud::State::Unavailable);
     }
+    /// Takes a picture of `id`'s page, as PNG and at its real size. `done`
+    /// gets it, or why there is none; an engine that takes none says so.
+    fn take_screenshot(&self, _id: ItemId, _area: crate::screenshot::Area, done: ScreenshotDone) {
+        done(Err(crate::screenshot::Refusal::Failed));
+    }
+    /// Shows the article of `id`'s page alone, leaves it, or only says
+    /// whether there is one. `close` is the word on the reader's own way
+    /// out, in the person's language. `done` gets the page's answer.
+    fn reader_mode(
+        &self,
+        _id: ItemId,
+        _action: crate::reader_mode::Action,
+        _look: crate::reader_mode::Look,
+        _close: String,
+        done: ReaderDone,
+    ) {
+        done(crate::reader_mode::State::Unavailable);
+    }
+    /// Sets the articles already shown the way the person now wants them.
+    fn set_reader_look(&self, _look: crate::reader_mode::Look) {}
     /// Prebuild a hidden webview for `partition` so the next open adopts it
     /// instead of paying the renderer spawn. Safe moment: after a page load.
     fn warm_spare(&self, _partition: Partition) {}
@@ -2387,3 +2407,10 @@ mod history_entries_tests {
 
 /// Where a reading aloud is, once the page answered.
 pub type ReadAloudDone = Box<dyn FnOnce(crate::read_aloud::State) + Send>;
+
+/// A page's picture, or why there is none.
+pub type ScreenshotDone =
+    Box<dyn FnOnce(Result<crate::screenshot::Picture, crate::screenshot::Refusal>) + Send>;
+
+/// Where a page's reader is, once the page answered.
+pub type ReaderDone = Box<dyn FnOnce(crate::reader_mode::State) + Send>;
