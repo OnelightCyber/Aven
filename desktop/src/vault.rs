@@ -21,7 +21,27 @@ use zeroize::Zeroizing;
 
 use crate::{authorize, CallerPolicy};
 
-const MAGIC: &[u8; 8] = b"AVENVLT1";
+/// One kind of sealed file a profile has: what its first bytes say, which
+/// the seal covers too, and how its name ends.
+pub(crate) struct SealedKind {
+    magic: &'static [u8; 8],
+    extension: &'static str,
+}
+
+const VAULT: SealedKind = SealedKind {
+    magic: b"AVENVLT1",
+    extension: "aven-vault",
+};
+/// The person's addresses. A file of their own: a vault that held a kind of
+/// item an older Aven does not know could not be opened by it.
+pub(crate) const ADDRESSES: SealedKind = SealedKind {
+    magic: b"AVENADR1",
+    extension: "aven-addresses",
+};
+const SEALED: [&SealedKind; 2] = [&VAULT, &ADDRESSES];
+
+/// Sites kept as never to be asked about.
+const MAX_NEVER: usize = 2_000;
 const MAX_ITEMS: usize = 20_000;
 const MAX_FIELD: usize = 64 * 1024;
 const MAX_FILE: u64 = 64 * 1024 * 1024;
@@ -88,10 +108,23 @@ impl Drop for Item {
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Store {
     version: u32,
     items: Vec<Item>,
+    /// Sites whose sign-ins the person never wants to be asked about.
+    #[serde(default)]
+    never: Vec<String>,
+}
+
+impl Default for Store {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            items: Vec::new(),
+            never: Vec::new(),
+        }
+    }
 }
 
 /// An item as the vault page lists it: no secret, only whether there is one.
@@ -139,7 +172,7 @@ pub(crate) struct VaultCodeV1 {
     remaining: u32,
 }
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |elapsed| elapsed.as_secs_f64().floor())
@@ -159,7 +192,7 @@ fn focused(focus: Option<&(String, bool)>, profile: &str) -> bool {
     focus.is_some_and(|(current, private)| current == profile && !private)
 }
 
-fn bounded(text: &str) -> String {
+pub(crate) fn bounded(text: &str) -> String {
     let mut text = text.trim_matches(|c: char| c == '\0').to_owned();
     if text.len() > MAX_FIELD {
         let mut cut = MAX_FIELD;
@@ -171,14 +204,14 @@ fn bounded(text: &str) -> String {
     text
 }
 
-fn file_of(app: &tauri::AppHandle, profile: &str) -> Result<PathBuf, String> {
+fn file_of(app: &tauri::AppHandle, profile: &str, kind: &SealedKind) -> Result<PathBuf, String> {
     let folder = app
         .path()
         .app_data_dir()
         .map_err(|_| "no data folder".to_owned())?
         .join("vault");
     std::fs::create_dir_all(&folder).map_err(|_| "the vault folder cannot be made".to_owned())?;
-    Ok(folder.join(format!("{profile}.aven-vault")))
+    Ok(folder.join(format!("{profile}.{}", kind.extension)))
 }
 
 /// The profile's key from the Credential Manager, made on first use.
@@ -207,34 +240,41 @@ fn key_of(profile: &str, vault_exists: bool) -> Result<LessSafeKey, String> {
     Ok(LessSafeKey::new(key))
 }
 
-fn load(path: &Path, key: &LessSafeKey) -> Result<Store, String> {
+fn load<T: serde::de::DeserializeOwned + Default>(
+    path: &Path,
+    key: &LessSafeKey,
+    kind: &SealedKind,
+) -> Result<T, String> {
     let Ok(meta) = std::fs::metadata(path) else {
-        return Ok(Store {
-            version: 1,
-            items: Vec::new(),
-        });
+        return Ok(T::default());
     };
     if meta.len() > MAX_FILE {
         return Err("the vault file is too large".to_owned());
     }
     let raw = std::fs::read(path).map_err(|_| "the vault cannot be read".to_owned())?;
-    if raw.len() < MAGIC.len() + NONCE_LEN || &raw[..MAGIC.len()] != MAGIC {
+    let magic = kind.magic;
+    if raw.len() < magic.len() + NONCE_LEN || &raw[..magic.len()] != magic {
         return Err("the vault file is not one Aven made".to_owned());
     }
     let mut nonce = [0u8; NONCE_LEN];
-    nonce.copy_from_slice(&raw[MAGIC.len()..MAGIC.len() + NONCE_LEN]);
-    let mut sealed = Zeroizing::new(raw[MAGIC.len() + NONCE_LEN..].to_vec());
+    nonce.copy_from_slice(&raw[magic.len()..magic.len() + NONCE_LEN]);
+    let mut sealed = Zeroizing::new(raw[magic.len() + NONCE_LEN..].to_vec());
     let open = key
         .open_in_place(
             Nonce::assume_unique_for_key(nonce),
-            Aad::from(MAGIC),
+            Aad::from(magic),
             sealed.as_mut_slice(),
         )
         .map_err(|_| "the vault cannot be opened with this Windows account".to_owned())?;
     serde_json::from_slice(open).map_err(|_| "the vault contents are damaged".to_owned())
 }
 
-fn save(path: &Path, key: &LessSafeKey, store: &Store) -> Result<(), String> {
+fn save<T: Serialize>(
+    path: &Path,
+    key: &LessSafeKey,
+    kind: &SealedKind,
+    store: &T,
+) -> Result<(), String> {
     let mut plain = Zeroizing::new(
         serde_json::to_vec(store).map_err(|_| "the vault cannot be written".to_owned())?,
     );
@@ -244,12 +284,12 @@ fn save(path: &Path, key: &LessSafeKey, store: &Store) -> Result<(), String> {
         .map_err(|_| "no randomness".to_owned())?;
     key.seal_in_place_append_tag(
         Nonce::assume_unique_for_key(nonce),
-        Aad::from(MAGIC),
+        Aad::from(kind.magic),
         &mut *plain,
     )
     .map_err(|_| "the vault cannot be sealed".to_owned())?;
-    let mut out = Vec::with_capacity(MAGIC.len() + NONCE_LEN + plain.len());
-    out.extend_from_slice(MAGIC);
+    let mut out = Vec::with_capacity(kind.magic.len() + NONCE_LEN + plain.len());
+    out.extend_from_slice(kind.magic);
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&plain);
     if out.len() as u64 > MAX_FILE {
@@ -260,17 +300,21 @@ fn save(path: &Path, key: &LessSafeKey, store: &Store) -> Result<(), String> {
     // beside it, one save back.
     let written = || -> std::io::Result<()> {
         use std::io::Write;
-        let temporary = path.with_extension("aven-vault.new");
+        let temporary = path.with_extension(format!("{}.new", kind.extension));
         let mut file = std::fs::File::create(&temporary)?;
         file.write_all(&out)?;
         file.sync_all()?;
         drop(file);
         if path.exists() {
-            std::fs::copy(path, path.with_extension("aven-vault.bak"))?;
+            std::fs::copy(path, backup_of(path, kind))?;
         }
         std::fs::rename(&temporary, path)
     };
     written().map_err(|_| "the vault cannot be written".to_owned())
+}
+
+fn backup_of(path: &Path, kind: &SealedKind) -> PathBuf {
+    path.with_extension(format!("{}.bak", kind.extension))
 }
 
 /// Opens the profile's vault, applies `change`, and saves it if asked.
@@ -278,6 +322,18 @@ fn with_store<T>(
     app: &tauri::AppHandle,
     profile: &str,
     change: impl FnOnce(&mut Store) -> Result<(T, bool), String>,
+) -> Result<T, String> {
+    with_sealed(app, profile, &VAULT, change)
+}
+
+/// Opens one of the profile's sealed files, applies `change`, and saves it
+/// if asked. Only for the profile the window browses as, outside a private
+/// scope.
+pub(crate) fn with_sealed<S: Serialize + serde::de::DeserializeOwned + Default, T>(
+    app: &tauri::AppHandle,
+    profile: &str,
+    kind: &SealedKind,
+    change: impl FnOnce(&mut S) -> Result<(T, bool), String>,
 ) -> Result<T, String> {
     let open = focused(
         FOCUSED
@@ -292,25 +348,27 @@ fn with_store<T>(
     let _guard = LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let path = file_of(app, profile)?;
+    let path = file_of(app, profile, kind)?;
     if !path.exists() {
         // Nothing kept yet: a look needs no key, and only a first save
-        // makes one in the Credential Manager.
-        let mut store = Store {
-            version: 1,
-            items: Vec::new(),
-        };
+        // makes one in the Credential Manager, unless the profile's other
+        // file already has one.
+        let mut store = S::default();
         let (value, dirty) = change(&mut store)?;
         if dirty {
-            save(&path, &key_of(profile, false)?, &store)?;
+            let mut sealed = false;
+            for other in SEALED {
+                sealed |= file_of(app, profile, other)?.exists();
+            }
+            save(&path, &key_of(profile, sealed)?, kind, &store)?;
         }
         return Ok(value);
     }
     let key = key_of(profile, true)?;
-    let mut store = load(&path, &key)?;
+    let mut store = load(&path, &key, kind)?;
     let (value, dirty) = change(&mut store)?;
     if dirty {
-        save(&path, &key, &store)?;
+        save(&path, &key, kind, &store)?;
     }
     Ok(value)
 }
@@ -333,7 +391,7 @@ fn view(item: &Item) -> VaultItemV1 {
     }
 }
 
-fn new_id() -> Result<String, String> {
+pub(crate) fn new_id() -> Result<String, String> {
     let mut bytes = [0u8; 12];
     SystemRandom::new()
         .fill(&mut bytes)
@@ -341,7 +399,7 @@ fn new_id() -> Result<String, String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn host_of(url: &str) -> String {
+pub(crate) fn host_of(url: &str) -> String {
     url::Url::parse(url)
         .ok()
         .and_then(|parsed| {
@@ -411,7 +469,8 @@ pub(crate) fn follow_profiles(app: &tauri::AppHandle, view: &aven_ipc::ProfilesV
     }
 }
 
-/// Removes a deleted profile's vault, its backup and its key.
+/// Removes a deleted profile's vault and addresses, their backups and
+/// their key.
 fn forget(app: &tauri::AppHandle, profile: &str) {
     if !valid_profile(profile) {
         return;
@@ -419,17 +478,19 @@ fn forget(app: &tauri::AppHandle, profile: &str) {
     let _guard = LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Ok(path) = file_of(app, profile) {
-        forget_files(&path);
+    for kind in SEALED {
+        if let Ok(path) = file_of(app, profile, kind) {
+            forget_files(&path, kind);
+        }
     }
     if let Ok(_turn) = aven_credentials::turn() {
         let _ = aven_credentials::delete(&format!("app.aven.vault/{profile}"));
     }
 }
 
-fn forget_files(path: &Path) {
+fn forget_files(path: &Path, kind: &SealedKind) {
     let _ = std::fs::remove_file(path);
-    let _ = std::fs::remove_file(path.with_extension("aven-vault.bak"));
+    let _ = std::fs::remove_file(backup_of(path, kind));
 }
 
 // ---- Commands -------------------------------------------------------------
@@ -437,7 +498,7 @@ fn forget_files(path: &Path) {
 /// Runs vault work off the UI thread. It reads a file, waits for the
 /// Credential Manager and decrypts, and that thread also decides every
 /// page's requests.
-async fn off_thread<T: Send + 'static>(
+pub(crate) async fn off_thread<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work)
@@ -632,33 +693,39 @@ pub(crate) async fn vault_fill(
         return Err("denied".to_owned());
     }
     let app = caller.app_handle().clone();
-    off_thread(move || {
-        let fill = with_store(&app, &profile, |store| {
-            let item = store
-                .items
-                .iter()
-                .find(|item| item.id == id && item.kind == VaultKindV1::Login)
-                .ok_or("not found")?;
-            let fill = aven_core::login_fill::LoginFill::new(
-                &item.url,
-                item.username.clone(),
-                item.secret.clone(),
-            )
-            .ok_or("this sign-in has no secure address to be filled on")?;
-            Ok((fill, false))
-        })?;
-        let shell = app
-            .try_state::<aven_app::Handle>()
-            .ok_or("the browser is not ready")?;
-        let (reply, answer) = std::sync::mpsc::sync_channel(1);
-        if !shell.dispatch(aven_app::Command::FillLogin { fill, reply }) {
-            return Err("the browser is busy".to_owned());
-        }
-        answer
-            .recv_timeout(std::time::Duration::from_secs(3))
-            .map_err(|_| "the browser did not answer".to_owned())
-    })
-    .await
+    off_thread(move || fill_in_front(&app, &profile, &id)).await
+}
+
+/// Fills the sign-in `id` into the page in front, when that is its site.
+pub(crate) fn fill_in_front(
+    app: &tauri::AppHandle,
+    profile: &str,
+    id: &str,
+) -> Result<bool, String> {
+    let fill = with_store(app, profile, |store| {
+        let item = store
+            .items
+            .iter()
+            .find(|item| item.id == id && item.kind == VaultKindV1::Login)
+            .ok_or("not found")?;
+        let fill = aven_core::login_fill::LoginFill::new(
+            &item.url,
+            item.username.clone(),
+            item.secret.clone(),
+        )
+        .ok_or("this sign-in has no secure address to be filled on")?;
+        Ok((fill, false))
+    })?;
+    let shell = app
+        .try_state::<aven_app::Handle>()
+        .ok_or("the browser is not ready")?;
+    let (reply, answer) = std::sync::mpsc::sync_channel(1);
+    if !shell.dispatch(aven_app::Command::FillLogin { fill, reply }) {
+        return Err("the browser is busy".to_owned());
+    }
+    answer
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .map_err(|_| "the browser did not answer".to_owned())
 }
 
 /// What saving a typed sign-in did.
@@ -739,40 +806,308 @@ pub(crate) async fn vault_save_typed(
             return Ok(VaultTypedV1::Nothing);
         };
         with_store(&app, &profile, |store| {
-            let at = now();
-            let site = host_of(&origin);
-            let name = bounded(&name);
-            if let Some(known) = store.items.iter_mut().find(|item| {
-                item.kind == VaultKindV1::Login
-                    && host_of(&item.url) == site
-                    && item.username == name
-            }) {
-                if known.secret == *secret {
-                    return Ok((VaultTypedV1::Updated, false));
-                }
-                known.secret = bounded(&secret);
-                known.updated = at;
-                return Ok((VaultTypedV1::Updated, true));
-            }
-            if store.items.len() >= MAX_ITEMS {
-                return Err("the vault is full".to_owned());
-            }
-            store.items.push(Item {
-                id: new_id()?,
-                kind: VaultKindV1::Login,
-                title: site,
-                url: origin,
-                username: name,
-                secret: bounded(&secret),
-                notes: String::new(),
-                totp: String::new(),
-                created: at,
-                updated: at,
-            });
-            Ok((VaultTypedV1::Saved, true))
+            keep_login(store, &origin, &name, &secret, now())
         })
     })
     .await
+}
+
+// ---- Sign-ins noticed on pages ---------------------------------------------
+
+/// What the vault already has of a sign-in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Standing {
+    /// Nothing for that name on that site.
+    New,
+    /// The name, with another password.
+    Changed,
+    /// Exactly this.
+    Kept,
+}
+
+/// The sign-in a name on a site stands for. Without a name, the only one the
+/// site has: a page that changes a password seldom says whose.
+fn login_at(items: &[Item], origin: &str, name: &str) -> Option<usize> {
+    let place = place_of(origin, name)?;
+    let named = |item: &Item| {
+        item.kind == VaultKindV1::Login
+            && place_of(&item.url, &item.username).is_some_and(|held| held == place)
+    };
+    if let Some(index) = items.iter().position(named) {
+        return Some(index);
+    }
+    if !name.is_empty() {
+        return None;
+    }
+    let mut here = items.iter().enumerate().filter(|(_, item)| {
+        item.kind == VaultKindV1::Login
+            && place_of(&item.url, "").is_some_and(|held| held.0 == place.0)
+    });
+    let only = here.next()?.0;
+    here.next().is_none().then_some(only)
+}
+
+fn standing(items: &[Item], origin: &str, name: &str, secret: &str) -> Standing {
+    match login_at(items, origin, name) {
+        Some(index) if items[index].secret == secret => Standing::Kept,
+        Some(_) => Standing::Changed,
+        None => Standing::New,
+    }
+}
+
+/// Keeps a sign-in: a new item, or its password in the item it stands for.
+fn keep_login(
+    store: &mut Store,
+    origin: &str,
+    name: &str,
+    secret: &str,
+    at: f64,
+) -> Result<(VaultTypedV1, bool), String> {
+    let (name, secret) = (bounded(name), Zeroizing::new(bounded(secret)));
+    if let Some(index) = login_at(&store.items, origin, &name) {
+        let known = &mut store.items[index];
+        if known.secret == *secret {
+            return Ok((VaultTypedV1::Updated, false));
+        }
+        known.secret = secret.to_string();
+        known.updated = at;
+        return Ok((VaultTypedV1::Updated, true));
+    }
+    add_login(store, origin, &name, &secret, at)?;
+    Ok((VaultTypedV1::Saved, true))
+}
+
+fn add_login(
+    store: &mut Store,
+    origin: &str,
+    name: &str,
+    secret: &str,
+    at: f64,
+) -> Result<(), String> {
+    if store.items.len() >= MAX_ITEMS {
+        return Err("the vault is full".to_owned());
+    }
+    store.items.push(Item {
+        id: new_id()?,
+        kind: VaultKindV1::Login,
+        title: host_of(origin),
+        url: format!("{}/", origin.trim_end_matches('/')),
+        username: bounded(name),
+        secret: bounded(secret),
+        notes: String::new(),
+        totp: String::new(),
+        created: at,
+        updated: at,
+    });
+    Ok(())
+}
+
+/// Gives its name to a password Aven made before the person had typed one.
+/// Whether there was one to name.
+fn name_made_login(store: &mut Store, origin: &str, name: &str, secret: &str) -> bool {
+    let Some((place, _)) = place_of(origin, "") else {
+        return false;
+    };
+    let unnamed = store.items.iter_mut().find(|item| {
+        item.kind == VaultKindV1::Login
+            && item.username.is_empty()
+            && item.secret == secret
+            && place_of(&item.url, "").is_some_and(|held| held.0 == place)
+    });
+    match unnamed {
+        Some(item) if !name.is_empty() => {
+            item.username = bounded(name);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// What to do about a sign-in a page sent: none when the person never wants
+/// to be asked for that site.
+pub(crate) fn weigh_login(
+    app: &tauri::AppHandle,
+    profile: &str,
+    origin: &str,
+    name: &str,
+    secret: &str,
+) -> Result<Option<Standing>, String> {
+    with_store(app, profile, |store| {
+        if name_made_login(store, origin, name, secret) {
+            return Ok((Some(Standing::Kept), true));
+        }
+        if store.never.contains(&host_of(origin)) {
+            return Ok((None, false));
+        }
+        Ok((Some(standing(&store.items, origin, name, secret)), false))
+    })
+}
+
+/// Keeps a sign-in the person said yes to.
+pub(crate) fn keep_sent_login(
+    app: &tauri::AppHandle,
+    profile: &str,
+    origin: &str,
+    name: &str,
+    secret: &str,
+) -> Result<(), String> {
+    with_store(app, profile, |store| {
+        let (_, dirty) = keep_login(store, origin, name, secret, now())?;
+        Ok(((), dirty))
+    })
+}
+
+/// Keeps a password Aven just made for a site. Without a name it is an item
+/// of its own: it never takes the place of a password already kept.
+pub(crate) fn keep_made_login(
+    app: &tauri::AppHandle,
+    profile: &str,
+    origin: &str,
+    name: &str,
+    secret: &str,
+) -> Result<(), String> {
+    with_store(app, profile, |store| {
+        if name.is_empty() {
+            add_login(store, origin, name, secret, now())?;
+        } else {
+            keep_login(store, origin, name, secret, now())?;
+        }
+        Ok(((), true))
+    })
+}
+
+/// The sign-ins kept for a site: each one's id and the name to show, the
+/// last changed first.
+pub(crate) fn logins_for(
+    app: &tauri::AppHandle,
+    profile: &str,
+    origin: &str,
+    most: usize,
+) -> Result<Vec<(String, String)>, String> {
+    with_store(app, profile, |store| {
+        let Some((place, _)) = place_of(origin, "") else {
+            return Ok((Vec::new(), false));
+        };
+        let mut held: Vec<&Item> = store
+            .items
+            .iter()
+            .filter(|item| {
+                item.kind == VaultKindV1::Login
+                    && !item.secret.is_empty()
+                    && place_of(&item.url, "").is_some_and(|held| held.0 == place)
+            })
+            .collect();
+        held.sort_by(|a, b| b.updated.total_cmp(&a.updated));
+        let listed = held
+            .into_iter()
+            .take(most)
+            .map(|item| {
+                let name = if item.username.is_empty() {
+                    &item.title
+                } else {
+                    &item.username
+                };
+                (item.id.clone(), name.chars().take(120).collect())
+            })
+            .collect();
+        Ok((listed, false))
+    })
+}
+
+/// Whether the person never wants to be asked about a site.
+pub(crate) fn never_asked(
+    app: &tauri::AppHandle,
+    profile: &str,
+    origin: &str,
+) -> Result<bool, String> {
+    with_store(app, profile, |store| {
+        Ok((store.never.contains(&host_of(origin)), false))
+    })
+}
+
+/// Never asks about a site again; the oldest site makes room.
+fn add_never(store: &mut Store, site: String) -> bool {
+    if site.is_empty() || store.never.contains(&site) {
+        return false;
+    }
+    if store.never.len() >= MAX_NEVER {
+        store.never.remove(0);
+    }
+    store.never.push(site);
+    true
+}
+
+pub(crate) fn never_ask(app: &tauri::AppHandle, profile: &str, origin: &str) -> Result<(), String> {
+    with_store(app, profile, |store| {
+        let dirty = add_never(store, host_of(origin));
+        Ok(((), dirty))
+    })
+}
+
+/// The sites never asked about, in order.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn vault_never_list(
+    caller: WebviewWindow,
+    profile: String,
+) -> Result<Vec<String>, String> {
+    if !authorize(&caller, CallerPolicy::Main, "vault_never_list") {
+        return Err("denied".to_owned());
+    }
+    let app = caller.app_handle().clone();
+    off_thread(move || {
+        with_store(&app, &profile, |store| {
+            let mut sites = store.never.clone();
+            sites.sort();
+            Ok((sites, false))
+        })
+    })
+    .await
+}
+
+/// Asks about a site again.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn vault_never_remove(
+    caller: WebviewWindow,
+    profile: String,
+    site: String,
+) -> Result<(), String> {
+    if !authorize(&caller, CallerPolicy::Main, "vault_never_remove") {
+        return Err("denied".to_owned());
+    }
+    let app = caller.app_handle().clone();
+    off_thread(move || {
+        with_store(&app, &profile, |store| {
+            let before = store.never.len();
+            store.never.retain(|kept| *kept != site);
+            Ok(((), store.never.len() != before))
+        })
+    })
+    .await
+}
+
+/// A password for a site that is being joined: three groups of letters and
+/// digits, which the rules of most sites accept and which can be read out.
+/// One in a single piece where the field takes less.
+pub(crate) fn password_for_site(most: u32) -> Result<Zeroizing<String>, String> {
+    if most != 0 && most < 20 {
+        return generate(most.max(8) as usize, false).map(Zeroizing::new);
+    }
+    loop {
+        let run = Zeroizing::new(generate(18, false)?);
+        // Upper and lower case as well as a digit: many sites ask for each.
+        if run.bytes().any(|c| c.is_ascii_uppercase())
+            && run.bytes().any(|c| c.is_ascii_lowercase())
+        {
+            return Ok(Zeroizing::new(format!(
+                "{}-{}-{}",
+                &run[..6],
+                &run[6..12],
+                &run[12..]
+            )));
+        }
+    }
 }
 
 /// A strong random password, from letters, digits and, if asked, symbols.
@@ -1304,7 +1639,7 @@ mod tests {
         for file in [&path, &backup, &other] {
             std::fs::write(file, b"sealed").expect("written");
         }
-        forget_files(&path);
+        forget_files(&path, &VAULT);
         assert!(!path.exists() && !backup.exists());
         assert!(other.exists());
     }
@@ -1331,6 +1666,95 @@ mod tests {
         assert!(typed_sign_in("https://example.com/", "null").is_none());
         let long = format!(r#"{{"name":"me","secret":"{}"}}"#, "x".repeat(5000));
         assert!(typed_sign_in("https://example.com/", &long).is_none());
+    }
+
+    const SITE: &str = "https://site.example";
+
+    #[test]
+    fn a_sent_sign_in_is_new_changed_or_kept() {
+        let mut store = Store::default();
+        assert_eq!(standing(&store.items, SITE, "me", "one"), Standing::New);
+        keep_login(&mut store, SITE, "me", "one", 1.0).expect("kept");
+        assert_eq!(standing(&store.items, SITE, "me", "one"), Standing::Kept);
+        assert_eq!(standing(&store.items, SITE, "me", "two"), Standing::Changed);
+        assert_eq!(standing(&store.items, SITE, "you", "one"), Standing::New);
+        // Another port or another site is another place.
+        for other in ["https://site.example:8443", "https://login.site.example"] {
+            assert_eq!(standing(&store.items, other, "me", "one"), Standing::New);
+        }
+        // Without a name, the only sign-in the site has.
+        assert_eq!(standing(&store.items, SITE, "", "two"), Standing::Changed);
+        keep_login(&mut store, SITE, "you", "three", 2.0).expect("kept");
+        assert_eq!(standing(&store.items, SITE, "", "two"), Standing::New);
+        // A changed password goes into its own item, and no other.
+        assert_eq!(
+            keep_login(&mut store, SITE, "me", "two", 3.0),
+            Ok((VaultTypedV1::Updated, true))
+        );
+        let secrets: Vec<&str> = store.items.iter().map(|i| i.secret.as_str()).collect();
+        assert_eq!(secrets, ["two", "three"]);
+    }
+
+    #[test]
+    fn a_password_made_before_the_name_gets_it_once_sent() {
+        let mut store = Store::default();
+        keep_login(&mut store, SITE, "old", "kept", 1.0).expect("kept");
+        add_login(&mut store, SITE, "", "made", 2.0).expect("added");
+        // Another password, another site or still no name: nothing to name.
+        assert!(!name_made_login(&mut store, SITE, "me", "other"));
+        assert!(!name_made_login(
+            &mut store,
+            "https://b.example",
+            "me",
+            "made"
+        ));
+        assert!(!name_made_login(&mut store, SITE, "", "made"));
+        assert!(name_made_login(&mut store, SITE, "me", "made"));
+        assert_eq!(store.items[1].username, "me");
+        assert_eq!(store.items[0].secret, "kept");
+        assert!(!name_made_login(&mut store, SITE, "again", "made"));
+    }
+
+    #[test]
+    fn sites_never_asked_about_are_kept_once_and_bounded() {
+        let mut store = Store::default();
+        assert!(add_never(&mut store, "site.example".into()));
+        assert!(!add_never(&mut store, "site.example".into()));
+        assert!(!add_never(&mut store, String::new()));
+        for n in 0..MAX_NEVER {
+            add_never(&mut store, format!("{n}.example"));
+        }
+        assert_eq!(store.never.len(), MAX_NEVER);
+        assert!(!store.never.contains(&"site.example".to_owned()));
+    }
+
+    #[test]
+    fn a_vault_from_before_the_list_of_sites_still_opens() {
+        let store: Store = serde_json::from_str(r#"{"version":1,"items":[]}"#).expect("store");
+        assert!(store.never.is_empty());
+    }
+
+    #[test]
+    fn a_password_for_a_site_fits_the_field_and_the_usual_rules() {
+        let password = password_for_site(0).expect("password");
+        assert_eq!(password.len(), 20);
+        assert_eq!(password.matches('-').count(), 2);
+        assert!(password.bytes().any(|c| c.is_ascii_uppercase()));
+        assert!(password.bytes().any(|c| c.is_ascii_lowercase()));
+        assert!(password.bytes().any(|c| c.is_ascii_digit()));
+        assert_eq!(password_for_site(12).expect("short").len(), 12);
+        assert_eq!(password_for_site(64).expect("long").len(), 20);
+        assert_ne!(*password_for_site(0).expect("again"), *password);
+    }
+
+    #[test]
+    fn a_sealed_file_opens_only_as_its_own_kind() {
+        let folder = tempfile::tempdir().expect("folder");
+        let path = folder.path().join("p.aven-vault");
+        let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &[7u8; 32]).expect("key"));
+        save(&path, &key, &VAULT, &Store::default()).expect("save");
+        assert!(load::<Store>(&path, &key, &ADDRESSES).is_err());
+        assert!(load::<Store>(&path, &key, &VAULT).is_ok());
     }
 
     #[test]
@@ -1400,16 +1824,20 @@ mod tests {
                 created: 1.0,
                 updated: 1.0,
             }],
+            ..Store::default()
         };
-        save(&path, &key, &store).expect("save");
+        save(&path, &key, &VAULT, &store).expect("save");
         let raw = std::fs::read(&path).expect("raw");
         assert!(
             !raw.windows(7).any(|window| window == b"hunter2"),
             "the password is not stored in clear"
         );
-        assert_eq!(load(&path, &key).expect("load").items[0].secret, "hunter2");
+        assert_eq!(
+            load::<Store>(&path, &key, &VAULT).expect("load").items[0].secret,
+            "hunter2"
+        );
         let other = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &[8u8; 32]).expect("key"));
-        assert!(load(&path, &other).is_err());
+        assert!(load::<Store>(&path, &other, &VAULT).is_err());
     }
 
     #[test]
@@ -1433,15 +1861,19 @@ mod tests {
         let holding = |secret: &str| Store {
             version: 1,
             items: vec![item(secret)],
+            ..Store::default()
         };
 
-        save(&path, &key, &holding("first")).expect("first save");
+        save(&path, &key, &VAULT, &holding("first")).expect("first save");
         assert!(!backup.exists(), "a first save has nothing to keep");
 
-        save(&path, &key, &holding("second")).expect("second save");
-        assert_eq!(load(&path, &key).expect("load").items[0].secret, "second");
+        save(&path, &key, &VAULT, &holding("second")).expect("second save");
         assert_eq!(
-            load(&backup, &key).expect("backup").items[0].secret,
+            load::<Store>(&path, &key, &VAULT).expect("load").items[0].secret,
+            "second"
+        );
+        assert_eq!(
+            load::<Store>(&backup, &key, &VAULT).expect("backup").items[0].secret,
             "first",
             "the vault one save back still opens"
         );
