@@ -8,7 +8,8 @@
 //!   path Windows' own low-memory signal takes;
 //! - its processes run at below-normal priority with Windows' efficiency mode
 //!   (EcoQoS), so the game gets the processor first;
-//! - the interface stops its animations.
+//! - the interface stops its animations;
+//! - for a game, downloads and notifications wait until it is gone (`quiet`).
 //!
 //! Everything returns to normal on its own once the game closes. Nothing here
 //! ends a process or touches any other application.
@@ -106,6 +107,8 @@ fn publish(shell: &Handle) {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Choices {
     game_mode: bool,
+    /// What may wait for a game, by the two switches beside game mode.
+    waits: crate::quiet::Waits,
     battery_saver: bool,
     profiles: Vec<aven_core::game_profiles::GameProfile>,
     memory_cap_mb: u64,
@@ -118,9 +121,15 @@ fn choices() -> Choices {
             .get()
             .and_then(|store| store.app_setting(key))
     };
+    let on = |key: &str| read(key).is_none_or(|value| value != "false");
+    let game_mode = on(GAME_MODE);
     Choices {
-        game_mode: read(GAME_MODE).is_none_or(|value| value != "false"),
-        battery_saver: read(BATTERY_SAVER).is_none_or(|value| value != "false"),
+        game_mode,
+        waits: crate::quiet::Waits {
+            downloads: game_mode && on(crate::quiet::DOWNLOADS),
+            notifications: game_mode && on(crate::quiet::NOTIFICATIONS),
+        },
+        battery_saver: on(BATTERY_SAVER),
         profiles: read(aven_core::game_profiles::PROFILES_SETTING)
             .and_then(|value| aven_core::game_profiles::parse_profiles(&value))
             .unwrap_or_default(),
@@ -232,6 +241,7 @@ fn watch(app: tauri::AppHandle, shell: Handle) {
     let mut throttling = false;
     let mut shown: Option<(u64, bool, bool, bool)> = None;
     let mut told_gaming = false;
+    let mut quiet = crate::quiet::Game::default();
     let mut told_battery = false;
     let mut told_network: Option<u32> = None;
     let mut noted_game: Option<String> = None;
@@ -320,6 +330,21 @@ fn watch(app: tauri::AppHandle, shell: Handle) {
         if gaming != told_gaming && shell.dispatch(Command::SetGameInFront(gaming)) {
             told_gaming = gaming;
         }
+        // Downloads and notifications outlast a short look away from it.
+        let waits = quiet.look(
+            gaming.then_some(crate::quiet::Waits {
+                downloads: effects.pause_downloads,
+                notifications: effects.hold_notifications,
+            }),
+            wanted.waits,
+            Instant::now(),
+        );
+        if waits.downloads != crate::quiet::holds_downloads()
+            && shell.dispatch(Command::HoldDownloadsForGame(waits.downloads))
+        {
+            crate::quiet::told_downloads(waits.downloads);
+        }
+        crate::quiet::settle(waits.notifications);
 
         // On battery, with the saver on: hidden pages pause sooner, and the
         // processes step back while another app is in front.
