@@ -85,11 +85,96 @@ pub(super) fn request(app: tauri::AppHandle, done: impl FnOnce() + Send + 'stati
     if super::updates::blocks_exit(&app) {
         return;
     }
-    request_inner(app, true, move |saved| {
-        if saved {
-            done();
+    let closing = app.clone();
+    confirm_waiting_downloads(&app, move |quit| {
+        if quit && !super::updates::blocks_exit(&closing) {
+            request_inner(closing, true, move |saved| {
+                if saved {
+                    done();
+                }
+            });
         }
     });
+}
+
+/// Downloads that wait for a game stop for good when Aven quits, and it was
+/// Aven that paused them: the person is asked first. No game holding any, a
+/// shutdown under way, or a close already agreed to asks nothing, and a check
+/// that fails never keeps anyone from quitting.
+pub(super) fn confirm_waiting_downloads(
+    app: &tauri::AppHandle,
+    done: impl FnOnce(bool) + Send + 'static,
+) {
+    #[cfg(target_os = "windows")]
+    {
+        let agreed = gate().lock().unwrap_or_else(|e| e.into_inner()).prepared;
+        if agreed || super::shutdown_started(app) || !super::quiet::holds_downloads() {
+            done(true);
+            return;
+        }
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let waiting = update_download_activity(
+                |send| {
+                    app.run_on_main_thread(move || {
+                        aven_engine::downloads_held_for_game(move |count| {
+                            let _ = send.send(count > 0);
+                        });
+                    })
+                },
+                std::time::Duration::from_secs(5),
+            )
+            .await
+            .unwrap_or(false);
+            ask_about_waiting_downloads(
+                waiting,
+                |answer| {
+                    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+                    app.dialog()
+                        .message(menu_text::message(
+                            "native_waiting_downloads_message",
+                            "Some downloads are paused while you play. If you quit now they stop, and would have to start again from the beginning. Leave Aven open and they resume after the game.",
+                        ))
+                        .title(menu_text::label("Downloads are waiting"))
+                        .kind(MessageDialogKind::Warning)
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            menu_text::label("Quit Anyway"),
+                            menu_text::label("Cancel"),
+                        ))
+                        .show(answer);
+                },
+                done,
+            );
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        done(true);
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn ask_about_waiting_downloads(
+    waiting: bool,
+    ask: impl FnOnce(Box<dyn FnOnce(bool) + Send>),
+    done: impl FnOnce(bool) + Send + 'static,
+) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    /// The question is on screen: asking to quit again waits for its answer.
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    if !waiting {
+        done(true);
+        return;
+    }
+    if ASKING.swap(true, Ordering::AcqRel) {
+        done(false);
+        return;
+    }
+    ask(Box::new(move |quit| {
+        ASKING.store(false, Ordering::Release);
+        done(quit);
+    }));
 }
 
 /// Updates must learn that a draft flush was refused before changing the bundle.
@@ -430,6 +515,28 @@ mod tests {
         assert!(receive.try_recv().is_err(), "wait for the person's choice");
         pending.unwrap()(false);
         assert!(!receive.recv().unwrap());
+    }
+
+    #[test]
+    fn quitting_asks_once_about_downloads_that_wait_for_a_game() {
+        let (send, receive) = std::sync::mpsc::channel();
+        let told = |send: &std::sync::mpsc::Sender<bool>| {
+            let send = send.clone();
+            move |quit| send.send(quit).unwrap()
+        };
+        // Nothing waits: no question, and the close goes on.
+        ask_about_waiting_downloads(false, |_| panic!("asked for nothing"), told(&send));
+        assert_eq!(receive.try_recv(), Ok(true));
+        let mut pending = None;
+        ask_about_waiting_downloads(true, |answer| pending = Some(answer), told(&send));
+        assert!(receive.try_recv().is_err(), "wait for the person");
+        // Closing the window again does not stack a second question.
+        ask_about_waiting_downloads(true, |_| panic!("asked twice"), told(&send));
+        assert_eq!(receive.try_recv(), Ok(false));
+        pending.unwrap()(false);
+        assert_eq!(receive.try_recv(), Ok(false), "Aven stays open");
+        ask_about_waiting_downloads(true, |answer| answer(true), told(&send));
+        assert_eq!(receive.try_recv(), Ok(true), "the person chose to quit");
     }
 
     #[test]
