@@ -39,8 +39,8 @@ mod read_aloud;
 mod reader_mode;
 #[cfg(any(target_os = "windows", test))]
 mod reputation;
-mod screenshot;
 mod scam_guard;
+mod screenshot;
 mod tab_volume;
 #[cfg(target_os = "windows")]
 pub use reputation::{
