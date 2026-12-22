@@ -2,6 +2,10 @@
 //! new page whose address carries trackers is cancelled and started again
 //! without them. Registered after Wry's own navigation handler, so a load
 //! Wry refused stays refused and this never lets one through.
+//!
+//! A page that moves on by itself (a redirector) replaces its own place in
+//! the tab's history, and so does the cleaned load that stands in for it:
+//! kept, it would send the person forward again each time they went back.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -29,6 +33,23 @@ impl Drop for LinkCleaner {
     }
 }
 
+/// Whether the view shows a page of the web, one that can move on by itself.
+///
+/// # Safety
+/// The view's own core, on its thread.
+unsafe fn shows_web_page(core: &ICoreWebView2) -> bool {
+    let mut source = PWSTR::null();
+    if core.Source(&mut source).is_err() {
+        return false;
+    }
+    super::take_pwstr_bounded(
+        source,
+        super::PAGE_URL_UTF16_LIMIT,
+        super::PAGE_URL_UTF8_LIMIT,
+    )
+    .is_some_and(|url| url.starts_with("https://") || url.starts_with("http://"))
+}
+
 pub fn install_link_cleaner(view: &wry::WebView) -> Option<LinkCleaner> {
     let core = view.webview();
     let target = core.clone();
@@ -41,7 +62,7 @@ pub fn install_link_cleaner(view: &wry::WebView) -> Option<LinkCleaner> {
             return Ok(());
         };
         // SAFETY: the event's own arguments, read on the STA during the event.
-        let cleaned = unsafe {
+        let (cleaned, replaces) = unsafe {
             let mut cancelled = windows_core::BOOL::default();
             args.Cancel(&mut cancelled)?;
             if cancelled.as_bool() {
@@ -87,15 +108,27 @@ pub fn install_link_cleaner(view: &wry::WebView) -> Option<LinkCleaner> {
             if !last.borrow_mut().admit(&cleaned, std::time::Instant::now()) {
                 return Ok(());
             }
-            cleaned
+            let mut by_person = windows_core::BOOL::default();
+            args.IsUserInitiated(&mut by_person)?;
+            let by_page = !by_person.as_bool() && !crate::clean_links::was_asked(&uri);
+            (cleaned, by_page && shows_web_page(&target))
         };
         // Started again from a later turn of the loop, outside this event.
         // Without a timer to do it, the load goes on as it was.
         let core = target.clone();
         let Some(timer) =
             super::schedule_browser_timeout(std::time::Duration::from_millis(1), move || {
+                let script = replaces
+                    .then(|| serde_json::to_string(&cleaned).ok())
+                    .flatten()
+                    .map(|url| HSTRING::from(format!("location.replace({url})")));
                 // SAFETY: STA-owned core; a view closed meanwhile refuses.
-                let _ = unsafe { core.Navigate(&HSTRING::from(cleaned.as_str())) };
+                let _ = unsafe {
+                    match script {
+                        Some(script) => core.ExecuteScript(&script, None),
+                        None => core.Navigate(&HSTRING::from(cleaned.as_str())),
+                    }
+                };
             })
         else {
             return Ok(());
