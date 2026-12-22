@@ -676,6 +676,20 @@ export const fields = {
     description: m.pref_performance_game_mode_help,
     initial: true,
   },
+  "performance.game-downloads": {
+    section: "performance",
+    windowsOnly: true,
+    label: m.pref_performance_game_downloads,
+    description: m.pref_performance_game_downloads_help,
+    initial: true,
+  },
+  "performance.game-notifications": {
+    section: "performance",
+    windowsOnly: true,
+    label: m.pref_performance_game_notifications,
+    description: m.pref_performance_game_notifications_help,
+    initial: true,
+  },
   "performance.memory-cap": {
     section: "performance",
     label: m.pref_performance_memory_cap,
