@@ -1123,6 +1123,12 @@ pub trait Engine {
     fn set_scam_guard(&self, _on: bool) {}
     /// The sites the person trusts, which are not watched for it.
     fn set_scam_guard_exceptions(&self, _hosts: Vec<String>) {}
+    /// Whether the view closed for `id` is gone. An engine may destroy it
+    /// later, on its own thread, and refuses a new one for the same tab until
+    /// then.
+    fn view_is_gone(&self, _id: ItemId) -> bool {
+        true
+    }
     /// The person stays on a page that `EngineEvent::PageHolding` named: it
     /// is left alone until they leave its site.
     fn leave_page_alone(&self, _item: ItemId) -> NativeDispatch {
