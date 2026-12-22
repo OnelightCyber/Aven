@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import Icon from "$shared/ui/Icon";
+  import LoadingRing from "$shared/ui/LoadingRing";
   import * as notices from "../lib/notices.svelte";
   import { PILL_ICON, activatePill, cardView, pillBusy, pillLabel } from "../lib/present";
 
@@ -35,7 +36,7 @@
     aria-busy={(pill && pillBusy(pill)) || undefined}
     onclick={open}
   >
-    {#if pill && pillBusy(pill)}<span class="orbit" aria-hidden="true"></span>
+    {#if pill && pillBusy(pill)}<span class="orbit"><LoadingRing /></span>
     {:else}<Icon icon={pill ? PILL_ICON : card!.icon} size={16} />{/if}
   </button>
 {/if}
@@ -90,10 +91,6 @@
   .orbit {
     width: 14px;
     height: 14px;
-    border-radius: var(--radius-capsule);
-    background: conic-gradient(from 0deg, transparent 20%, currentcolor);
-    mask: radial-gradient(farthest-side, transparent calc(100% - 2px), black calc(100% - 1.5px));
-    animation: update-plate-orbit 0.9s linear infinite;
   }
 
   @keyframes update-plate-in {
@@ -103,20 +100,9 @@
     }
   }
 
-  @keyframes update-plate-orbit {
-    to {
-      rotate: 1turn;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .update-plate {
       animation: none;
-    }
-
-    .orbit {
-      animation: none;
-      opacity: 0.6;
     }
   }
 
