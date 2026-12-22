@@ -84,11 +84,12 @@ model.
 
 ### Browse
 
-- Vertical tabs in a sidebar, spaces, pinned tabs, previews
+- Vertical tabs in a sidebar, folders, spaces, pinned tabs, previews
 - Split view: two pages side by side
 - Reader mode: the article alone, in the size, width and colors you like
 - Pictures of a page: what you see, a part you draw, or all of it
 - Ads and trackers blocked (EasyList, EasyPrivacy, uBlock lists)
+- A page translated in place by the AI you connected
 - Chrome extensions from the Chrome Web Store
 - Separate profiles, import from other browsers
 - A global launcher (`Ctrl` `Shift` `Space`) and shortcuts you can change
@@ -100,8 +101,10 @@ model.
 
 - Cookie banners refused for you when the site offers a refusal, with the
   sites you choose left alone
-- A vault for passwords, notes and two-factor codes, encrypted on disk; it
-  saves the sign-in you typed on a page when you ask
+- A vault for passwords, addresses, notes and two-factor codes, encrypted on
+  disk; it offers to keep a sign-in, makes strong passwords and fills both in
+- Pages that hold you ("your computer is infected") are stopped, with a way
+  out
 - Streamer mode blurs your e-mail and the vault while you share your screen,
   and starts by itself when a recording program such as OBS runs
 - Private windows keep nothing once closed
@@ -114,7 +117,8 @@ model.
 
 ### Play
 
-- Game mode sees a game in front and puts hidden tabs to sleep
+- Game mode sees a game in front, puts hidden tabs to sleep, and holds
+  downloads and notifications until you are done
 - Memory and processor limits for the whole browser
 - A network speed limit, while you play or all the time
 - A task manager that shows what each tab costs
