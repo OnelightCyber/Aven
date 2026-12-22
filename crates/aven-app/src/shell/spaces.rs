@@ -406,6 +406,13 @@ impl Shell {
             .roots(Placement::Favorites { space: id })
             .to_vec();
         for root in self.space_roots(id).into_iter().chain(essentials) {
+            // Tab by tab: a folder closed whole would leave behind what each
+            // page in it was waiting for.
+            if self.items.is_folder(root) {
+                for tab in self.folder_tabs(root) {
+                    self.close_in_any_space(tab);
+                }
+            }
             self.close_in_any_space(root);
         }
         self.recently_closed.retain(|entry| entry.space != id);
@@ -445,7 +452,7 @@ impl Shell {
             return unchanged();
         }
         let at = self
-            .successor_pool(profile, space)
+            .successor_pool(profile, space, Some(tab))
             .iter()
             .position(|id| *id == tab);
         if !self.items.move_tab_to_root(tab, destination, None) {
