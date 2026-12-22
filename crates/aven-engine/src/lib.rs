@@ -40,6 +40,7 @@ mod reader_mode;
 #[cfg(any(target_os = "windows", test))]
 mod reputation;
 mod screenshot;
+mod scam_guard;
 mod tab_volume;
 #[cfg(target_os = "windows")]
 pub use reputation::{
@@ -1190,6 +1191,7 @@ impl RetirementGate {
             | event @ EngineEvent::AudioChanged { id, .. }
             | event @ EngineEvent::MediaChanged { id, .. }
             | event @ EngineEvent::PageResponsiveness { id, .. }
+            | event @ EngineEvent::PageHolding { id, .. }
             | event @ EngineEvent::FullscreenChanged { id, .. }
             | event @ EngineEvent::FaviconPixels { id, .. }
             | event @ EngineEvent::FaviconRasterFailed { id, .. }
@@ -3244,6 +3246,11 @@ impl Engine for WebviewEngine {
         self.run_for_active_item(item, move |host| host.end_unresponsive_page(item))
     }
 
+    #[cfg(target_os = "windows")]
+    fn leave_page_alone(&self, item: ItemId) -> NativeDispatch {
+        self.run_for_active_item(item, move |host| host.leave_page_alone(item))
+    }
+
     fn answer_http_auth(
         &self,
         item: ItemId,
@@ -3979,6 +3986,26 @@ impl Engine for WebviewEngine {
         #[cfg(target_os = "windows")]
         let _ = self.run(move || {
             let _ = host::try_with(move |host| host.reapply_consent_refusal());
+        });
+    }
+
+    fn set_scam_guard(&self, on: bool) {
+        if !scam_guard::set(on) {
+            return;
+        }
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.apply_scam_guard(on));
+        });
+    }
+
+    fn set_scam_guard_exceptions(&self, hosts: Vec<String>) {
+        if !scam_guard::set_trusted(&hosts) || !scam_guard::wanted() {
+            return;
+        }
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.apply_scam_guard_exceptions());
         });
     }
 
