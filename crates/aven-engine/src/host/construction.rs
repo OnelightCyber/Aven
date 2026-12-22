@@ -2732,6 +2732,19 @@ impl EngineHost {
                 }
             })
         };
+        // The page's notifications wait while a game or a broadcast does.
+        #[cfg(target_os = "windows")]
+        let notification_observer = {
+            let private = matches!(partition, Partition::Ephemeral(_));
+            let notification_permit = event_permit.clone();
+            crate::platform::imp::install_notification_observer(&view, move || {
+                private.then(|| {
+                    notification_permit
+                        .active_token()
+                        .map_or_else(std::sync::Weak::new, |token| Arc::downgrade(&token))
+                })
+            })
+        };
         // Whether the page makes sound, from the engine's own notification.
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let audio_observer = {
@@ -2865,6 +2878,8 @@ impl EngineHost {
             media_watch: Cell::new((0, false)),
             #[cfg(target_os = "windows")]
             _favicon_observer: favicon_observer,
+            #[cfg(target_os = "windows")]
+            _notification_observer: notification_observer,
             #[cfg(target_os = "macos")]
             _capture_observer: capture_observer,
             #[cfg(target_os = "macos")]
