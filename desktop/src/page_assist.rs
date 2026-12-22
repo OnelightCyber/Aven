@@ -129,6 +129,70 @@ mod product {
         aven_core::ids::ItemId::parse(tab).filter(|_| owned)
     }
 
+    pub(crate) fn engine() -> Option<Arc<aven_engine::WebviewEngine>> {
+        ENGINE.get().cloned()
+    }
+
+    /// What `tab` would be translated with into `language`. The same pages
+    /// are left alone as by the assistant: a private window's, one Aven
+    /// draws itself, and those of banks, health and public services. With
+    /// it comes the site this was said of: the page has to be there still
+    /// when it is read.
+    pub(crate) async fn translator(
+        tab: &str,
+        language: &str,
+    ) -> Result<(aven_work_composition::page_assist::Translator, String), PageAssistFaultV1> {
+        let service = service().ok_or(PageAssistFaultV1::Unavailable)?;
+        let (profile, address) = with_tabs(|tabs| {
+            let entry = tabs.get(tab).ok_or(PageAssistFaultV1::NotWeb)?;
+            if entry.private {
+                return Err(PageAssistFaultV1::Private);
+            }
+            let address = entry.url.clone().filter(|_| !entry.viewer);
+            Ok((entry.profile, address.ok_or(PageAssistFaultV1::NotWeb)?))
+        })?;
+        let origin = may_leave(&address)?;
+        Ok((service.translator(profile, language).await?, origin))
+    }
+
+    /// The origin of the page at `address`, when its text may be sent to a
+    /// model.
+    fn may_leave(address: &str) -> Result<String, PageAssistFaultV1> {
+        let page = url::Url::parse(address)
+            .ok()
+            .filter(|page| matches!(page.scheme(), "http" | "https"))
+            .ok_or(PageAssistFaultV1::NotWeb)?;
+        match aven_app::work_sites::site_of(address) {
+            Some(site) if !aven_app::work_sites::is_sensitive(&site) => {
+                Ok(page.origin().ascii_serialization())
+            }
+            _ => Err(PageAssistFaultV1::Sensitive),
+        }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn a_page_of_a_bank_or_of_aven_itself_is_never_sent_to_be_translated() {
+        for (address, origin) in [
+            ("https://news.example.com/story", "https://news.example.com"),
+            ("http://example.com:8080/?a#b", "http://example.com:8080"),
+        ] {
+            assert_eq!(may_leave(address), Ok(origin.to_owned()));
+        }
+        for address in [
+            "https://www.paypal.com/home",
+            "https://www.credit-agricole.fr/",
+            "https://assure.ameli.fr/",
+            "https://www.impots.gouv.fr/accueil",
+            "https://mabanque.bnpparibas/",
+        ] {
+            assert_eq!(may_leave(address), Err(PageAssistFaultV1::Sensitive));
+        }
+        for address in ["about:blank", "file:///C:/notes.txt", "aven://settings", ""] {
+            assert_eq!(may_leave(address), Err(PageAssistFaultV1::NotWeb));
+        }
+    }
+
     /// Follows one tab's committed address; a change is a navigation.
     fn follow(
         tabs: &mut HashMap<String, TabEntry>,
@@ -177,6 +241,9 @@ mod product {
     }
 
     fn navigated(changes: Vec<(String, Option<String>)>) {
+        for (tab, _) in &changes {
+            crate::page_translate::moved(tab);
+        }
         let Some(service) = service() else {
             return;
         };
@@ -220,6 +287,9 @@ mod product {
             (changes, closed)
         });
         navigated(changes);
+        for tab in &closed {
+            crate::page_translate::closed(tab);
+        }
         if let Some(service) = service() {
             for tab in closed {
                 service.tab_closed(&tab);
@@ -1574,6 +1644,9 @@ pub(crate) async fn outside_view(_tab: &str, _whole: bool) -> Result<Vec<u8>, &'
 pub(crate) use product::{
     hosted_charged, hosted_sourced, install, observe_items, observe_tab, preference_changed,
 };
+
+#[cfg(feature = "work-product")]
+pub(crate) use product::{engine, translator};
 
 #[cfg(not(feature = "work-product"))]
 pub(crate) fn observe_items(_state: &aven_ipc::ItemsState) {}
