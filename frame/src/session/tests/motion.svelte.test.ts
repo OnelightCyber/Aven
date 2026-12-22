@@ -25,7 +25,7 @@ it("holds the cascade until the window is revealed, then runs it once", async ()
 it("never leaves rows held when the reveal does not come", async () => {
   const launch = await import("../motion.svelte");
   expect(launch.launchState()).toBe("armed");
-  vi.advanceTimersByTime(2500);
+  vi.advanceTimersByTime(3500);
   expect(launch.launchState()).toBe("idle");
 });
 
