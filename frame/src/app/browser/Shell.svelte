@@ -43,7 +43,7 @@
   import { EssentialsRail } from "$features/essentials";
   import { ExtensionsSection, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
-  import { sidebarTree } from "$features/tabs";
+  import { foldedAwayTabs, loadFolderCommands, sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList } from "$features/tabs";
   import { TabRail } from "$features/tabs";
@@ -382,9 +382,16 @@
   let keptBeside = $derived(tree.favorites.slice(0, beside));
   let keptAbove = $derived(tree.favorites.slice(beside));
   // The rail shows one flat list. Folders and split grouping are shapes that
-  // need labels, so they stay in the expanded body.
+  // need labels, so they stay in the expanded body; what a folder there has
+  // folded away is not in the rail either.
+  let foldedAway = $derived(foldedAwayTabs(tree, tabs.activeId()));
   let railTabs = $derived(
-    tabs.tabs().filter((tab) => !railEssentials.some((essential) => essential.id === tab.id)),
+    tabs
+      .tabs()
+      .filter(
+        (tab) =>
+          !foldedAway.has(tab.id) && !railEssentials.some((essential) => essential.id === tab.id),
+      ),
   );
   let railEssentials = $derived(
     tree.favorites.flatMap((entry) => (entry.kind === "tab" ? [entry.tab] : [])),
@@ -445,6 +452,8 @@
       if (command.id === "page.reader") void toggleReader();
       if (command.id === "page.screenshot") screenshotRequest.ask();
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
+      if (/^(tab\.(menu\.)?newFolder$|folder\.menu\.|tabs\.duplicates=)/u.test(command.id))
+        void loadFolderCommands().then((folders) => folders.run(command.id));
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       if (command.id === "find.show") findInPage.show(tabs.activeId());
       if (command.id === "find.next") findInPage.step(true, tabs.activeId());
