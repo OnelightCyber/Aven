@@ -367,7 +367,10 @@ impl Shell {
 
         let id_string = id.to_string();
         let kind = match &item.kind {
-            ItemKind::Folder { name } => SidebarNodeKindView::Folder { name: name.clone() },
+            ItemKind::Folder { name } => SidebarNodeKindView::Folder {
+                name: name.clone(),
+                collapsed: self.folder_collapsed(id),
+            },
             ItemKind::Tab(tab) => {
                 projection.tab_ids.insert(id);
                 projection
