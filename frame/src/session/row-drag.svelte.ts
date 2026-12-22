@@ -10,7 +10,9 @@ type Drop = {
   y: number;
   /** The element under the pointer, resolved before anything moved. */
   over: Element | null;
-  /** The tab under the pointer, which a placement goes before. */
+  /** The folder under the pointer, or that of the tab there. */
+  folder: string | null;
+  /** The row under the pointer, which a placement goes before. */
   before: string | null;
   /** Whether native may read the point as the page: never over a sidebar
    *  that floats above it. */
@@ -28,21 +30,35 @@ type Options = {
   drop: (drop: Drop) => void;
 };
 
-/** The tab a drop goes before: the one under the pointer, or the one after it
+const folderAround = (row: Element) =>
+  row.closest<HTMLElement>("[data-parent-folder]")?.dataset.parentFolder ?? null;
+
+/** Where a drop goes: before the tab under the pointer, or the one after it
  *  when the pointer is past its middle, so the end of a row or a list can be
- *  chosen by dropping on the last tab's far half. */
-function placeBefore(over: Element | null, x: number, y: number, dragged: string): string | null {
+ *  chosen by dropping on the last tab's far half. The tab after it is one in
+ *  the same folder, if in any; a folder's own row means into it. */
+function placeAt(over: Element | null, x: number, y: number, dragged: string) {
+  const holder = over?.closest<HTMLElement>("[data-folder-id]")?.dataset.folderId;
+  if (holder) return { folder: holder, before: null };
   const row = over?.closest<HTMLElement>("[data-aven-tab-id]");
-  if (!row) return null;
+  if (!row) return { folder: null, before: null };
+  const folder = folderAround(row);
   const rect = row.getBoundingClientRect();
   const sideways = !!over?.closest("[data-essentials-drop]");
   const after = sideways ? x > rect.left + rect.width / 2 : y > rect.top + rect.height / 2;
-  if (!after && row.dataset.avenTabId !== dragged) return row.dataset.avenTabId ?? null;
-  const rows = [...(row.closest("ul")?.querySelectorAll<HTMLElement>("[data-aven-tab-id]") ?? [])];
+  if (!after && row.dataset.avenTabId !== dragged)
+    return { folder, before: row.dataset.avenTabId ?? null };
+  const rows = [
+    ...(row
+      .closest("ul:not(li ul)")
+      ?.querySelectorAll<HTMLElement>("[data-aven-tab-id], [data-folder-id]") ?? []),
+  ];
   const next = rows
     .slice(rows.indexOf(row) + 1)
-    .find((candidate) => candidate.dataset.avenTabId !== dragged);
-  return next?.dataset.avenTabId ?? null;
+    .find(
+      (candidate) => candidate.dataset.avenTabId !== dragged && folderAround(candidate) === folder,
+    );
+  return { folder, before: next?.dataset.avenTabId ?? next?.dataset.folderId ?? null };
 }
 
 /**
@@ -139,7 +155,7 @@ export class RowDrag {
 
   up(event: PointerEvent) {
     const over = document.elementFromPoint(event.clientX, event.clientY);
-    const before = placeBefore(over, event.clientX, event.clientY, this.#id);
+    const place = placeAt(over, event.clientX, event.clientY, this.#id);
     const dragged = this.#dragging;
     const id = this.#id;
     const reorder = this.#reorder;
@@ -154,7 +170,8 @@ export class RowDrag {
     if (reorder && placed?.changed) {
       this.#landing?.clear();
       this.#landing = reorder;
-      void tabDrag.move(id, essential, placed.before).then(() => {
+      const { folder, before } = placed;
+      void tabDrag.move(id, { essential, folder, before }).then(() => {
         if (this.#landing !== reorder) return;
         // Refused: slide home at once. Accepted: the reordered list is on
         // its way and lands the rows itself; if it never comes, slide home.
@@ -174,7 +191,7 @@ export class RowDrag {
       x: event.clientX,
       y: event.clientY,
       over,
-      before,
+      ...place,
       page: this.#onPage(event.clientX, event.clientY),
     });
   }
