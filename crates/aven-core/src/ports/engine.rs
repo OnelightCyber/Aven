@@ -1100,6 +1100,12 @@ pub trait Engine {
     /// load: a link clicked, a redirection on the way. Takes effect on the
     /// views already open and on those made later.
     fn set_clean_links(&self, _on: bool) {}
+    /// Whether pages are watched for sign-ins and for address forms, so that
+    /// something can be offered. While Aven asks about passwords the engine's
+    /// own store stops asking, and still fills what it has. Takes effect on
+    /// the next document of the views already open; private ones are never
+    /// watched.
+    fn set_form_offers(&self, _passwords: bool, _addresses: bool) {}
     /// Whether the consent banners the engine recognizes are refused for
     /// the person. Takes effect on the views already open and on those
     /// made later.
