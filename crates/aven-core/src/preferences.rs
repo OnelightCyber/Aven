@@ -80,6 +80,8 @@ pub const KEYS: &[&str] = &[
     "tasks.enabled",
     "time.enabled",
     "sidebar.apps",
+    "sidebar.player",
+    "sidebar.memory",
     "work.favourite-models",
     "zoom.default",
     "privacy.smartscreen",
@@ -369,6 +371,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "tasks.enabled"
         | "time.enabled"
         | "sidebar.apps"
+        | "sidebar.player"
+        | "sidebar.memory"
         | "work.screenshots"
         | "ui.contrast"
         | "ui.force-dark"
@@ -530,6 +534,11 @@ mod tests {
     #[test]
     fn settings_are_closed_and_values_are_bounded() {
         assert!(value_allowed("sidebar.mode", "compact"));
+        for key in ["sidebar.player", "sidebar.memory"] {
+            assert!(KEYS.contains(&key));
+            assert!(value_allowed(key, "true") && value_allowed(key, "false"));
+            assert!(!value_allowed(key, "") && !value_allowed(key, "hidden"));
+        }
         assert!(KEYS.contains(&"sidebar.width"));
         for width in ["180", "240", "360", "460"] {
             assert!(value_allowed("sidebar.width", width));
