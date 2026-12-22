@@ -930,6 +930,22 @@ impl Engine for FakeEngine {
             .unwrap()
             .push(format!("consent-except {}", hosts.join(",")));
     }
+    fn set_scam_guard(&self, on: bool) {
+        self.page_preferences
+            .lock()
+            .unwrap()
+            .push(format!("scam-guard {on}"));
+    }
+    fn set_scam_guard_exceptions(&self, hosts: Vec<String>) {
+        self.page_preferences
+            .lock()
+            .unwrap()
+            .push(format!("scam-trust {}", hosts.join(",")));
+    }
+    fn leave_page_alone(&self, item: ItemId) -> NativeDispatch {
+        self.log(format!("leave-alone {item}"));
+        self.native_admission()
+    }
     fn set_tab_volume(&self, id: ItemId, percent: u8) {
         self.page_preferences
             .lock()
@@ -2810,5 +2826,6 @@ mod blocker_sites;
 mod webext;
 
 mod recent_tabs;
+mod scam_guard;
 #[cfg(target_os = "windows")]
 mod webext_windows;
