@@ -21,17 +21,19 @@ fn control(step: &str) -> String {
 }
 
 /// The page's text, read from its start with a local voice in the page's
-/// language, sentence by sentence.
+/// language, sentence by sentence. With the reader open that text is the
+/// article it shows, which only the reader's own world can see.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn start(rate_percent: u16) -> String {
     let rate = f32::from(rate_percent.clamp(50, 200)) / 100.0;
+    let shown = crate::reader_mode::shown_text();
     format!(
         r#"(async () => {{
   const speech = globalThis.speechSynthesis;
   if (!speech || typeof SpeechSynthesisUtterance !== "function") return "unavailable";
   speech.cancel();
   const root = document.querySelector("article") || document.querySelector("main, [role=main]") || document.body;
-  const text = ((root && root.innerText) || "").replace(/\s+/g, " ").trim().slice(0, {MAX_CHARS});
+  const text = ({shown} || (root && root.innerText) || "").replace(/\s+/g, " ").trim().slice(0, {MAX_CHARS});
   if (!text) return "no-text";
   let voices = speech.getVoices();
   if (!voices.length) {{
@@ -84,16 +86,20 @@ fn expression(action: Action) -> String {
 
 /// What `Runtime.evaluate` is sent. Starting speech needs a gesture, which
 /// the person's click on Aven's control is; the page gets none to spend.
+/// A `context` is the world to run in; without one it is the page's own.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn parameters(action: Action) -> String {
-    serde_json::json!({
+pub(crate) fn parameters(action: Action, context: Option<i64>) -> String {
+    let mut sent = serde_json::json!({
         "expression": expression(action),
         "returnByValue": true,
         "awaitPromise": true,
         "userGesture": matches!(action, Action::Start { .. } | Action::Resume),
         "includeCommandLineAPI": false,
-    })
-    .to_string()
+    });
+    if let Some(context) = context {
+        sent["contextId"] = context.into();
+    }
+    sent.to_string()
 }
 
 /// The state in the evaluation's answer; a page that threw, or answered
@@ -101,15 +107,8 @@ pub(crate) fn parameters(action: Action) -> String {
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn state_of(answer: Option<&str>) -> State {
     answer
-        .and_then(|answer| serde_json::from_str::<serde_json::Value>(answer).ok())
-        .filter(|answer| answer.get("exceptionDetails").is_none())
-        .and_then(|answer| {
-            answer
-                .pointer("/result/value")
-                .and_then(serde_json::Value::as_str)
-                .map(State::from_page)
-        })
-        .unwrap_or(State::Unavailable)
+        .and_then(crate::devtools::word)
+        .map_or(State::Unavailable, |word| State::from_page(&word))
 }
 
 #[cfg(test)]
@@ -153,13 +152,27 @@ mod tests {
             (Action::Stop, false),
             (Action::State, false),
         ] {
-            let sent: serde_json::Value = serde_json::from_str(&parameters(action)).expect("json");
+            let sent: serde_json::Value =
+                serde_json::from_str(&parameters(action, None)).expect("json");
             assert_eq!(sent["userGesture"], gesture, "{action:?}");
             assert_eq!(sent["returnByValue"], true);
             assert_eq!(sent["includeCommandLineAPI"], false);
+            assert!(sent.get("contextId").is_none());
         }
         assert!(expression(Action::Stop).contains("speech.cancel();"));
         assert!(expression(Action::Pause).contains("speech.pause();"));
+    }
+
+    #[test]
+    fn an_open_reader_is_read_before_the_page_and_from_its_own_world() {
+        let action = Action::Start { rate_percent: 100 };
+        let sent: serde_json::Value =
+            serde_json::from_str(&parameters(action, Some(9))).expect("json");
+        assert_eq!(sent["contextId"], 9);
+        let script = start(100);
+        let shown = script.find("avenReader.text()").expect("the article");
+        let page = script.find("root.innerText").expect("the page's text");
+        assert!(shown < page);
     }
 
     #[test]
