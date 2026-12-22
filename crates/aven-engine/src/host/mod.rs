@@ -59,6 +59,8 @@ mod permits;
 mod popup_sites;
 mod profiles;
 mod resources;
+#[cfg(all(test, target_os = "windows"))]
+mod scam_windows_qualification;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod scriptlet_source;
 #[cfg(target_os = "macos")]
@@ -195,6 +197,9 @@ struct ObservedView {
     _audio_observer: Option<objc2::rc::Retained<crate::platform::macos::audio::AudioObserver>>,
     #[cfg(target_os = "windows")]
     audio_observer: Option<crate::platform::imp::AudioObserver>,
+    /// Watches the page for keeping the person from leaving.
+    #[cfg(target_os = "windows")]
+    scam_watch: Option<crate::platform::imp::ScamWatch>,
     /// Takes trackers out of the addresses the page is about to load.
     #[cfg(target_os = "windows")]
     _link_cleaner: Option<crate::platform::imp::LinkCleaner>,
@@ -449,6 +454,30 @@ impl ObservedView {
             .err()
             .map(|debt| OwnedWindowsCleanupDebt::new(debt, self.native_resource.take()));
         (debt, policy_cleanup_failed)
+    }
+
+    /// Starts or stops watching the page for keeping the person from leaving.
+    #[cfg(target_os = "windows")]
+    fn watch_for_scams(&mut self, id: ItemId, sink: &Sink, on: bool) {
+        if on == self.scam_watch.is_some() {
+            return;
+        }
+        if !on {
+            self.scam_watch = None;
+            return;
+        }
+        let (permit, sink) = (self.event_permit.clone(), sink.clone());
+        let watch = crate::platform::imp::ScamWatch::install(&self.view, move |holding| {
+            permit.emit(
+                &sink,
+                aven_core::ports::engine::EngineEvent::PageHolding { id, holding },
+            );
+        });
+        match watch {
+            Ok(watch) => self.scam_watch = Some(watch),
+            // The page works as it does with the guard turned off.
+            Err(error) => eprintln!("engine: a page could not be watched for scams: {error}"),
+        }
     }
 }
 
