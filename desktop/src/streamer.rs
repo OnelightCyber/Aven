@@ -1,6 +1,6 @@
 //! Streamer mode on the native side: whether a recording or streaming
-//! program is running, and whether Aven's own system notifications are held
-//! back because the person is on air.
+//! program is running, and whether the person is on air, which holds system
+//! notifications back (`quiet`).
 //!
 //! Only the names of running programs are looked at, against a short fixed
 //! list. Nothing about them is kept or logged.
