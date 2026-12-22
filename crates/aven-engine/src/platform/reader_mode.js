@@ -304,9 +304,11 @@ globalThis.avenReader = (() => {
 
   function close() {
     if (!shown) return;
-    const { host, dialog, leaving } = shown;
+    const { host, dialog, leaving, bar } = shown;
     shown = null;
     leaving.abort();
+    const at = document.adoptedStyleSheets.indexOf(bar);
+    if (at >= 0) document.adoptedStyleSheets.splice(at, 1);
     // Closed before it is taken away: the browser then gives the page its
     // focus back.
     if (dialog.open) dialog.close();
@@ -366,13 +368,20 @@ globalThis.avenReader = (() => {
 
     const leaving = new AbortController();
     const until = { signal: leaving.signal };
+    // The page's own scroll bar shows beside the dialog, which cannot cover
+    // it: it takes the color of the ground. Hiding it would lay the page out
+    // again.
+    const bar = new CSSStyleSheet();
     let worn = look;
     const dress = (next) => {
       worn = next;
       wear(dialog, next);
+      if (!dialog.open) return;
+      const ground = getComputedStyle(dialog).backgroundColor;
+      bar.replaceSync(`:root { scrollbar-color: ${ground} ${ground} !important; }`);
     };
     dress(look);
-    systemDark().addEventListener("change", () => wear(dialog, worn), until);
+    systemDark().addEventListener("change", () => dress(worn), until);
     leave.addEventListener("click", close, until);
     dialog.addEventListener("close", close, until);
     root.addEventListener(
@@ -405,8 +414,10 @@ globalThis.avenReader = (() => {
 
     document.documentElement.append(host);
     dialog.showModal();
+    dress(worn);
+    document.adoptedStyleSheets.push(bar);
     article.focus({ preventScroll: true });
-    shown = { host, dialog, article, leaving, dress };
+    shown = { host, dialog, article, leaving, bar, dress };
     return "open";
   }
 
