@@ -45,8 +45,10 @@ pub use reputation::{
     on_managed as on_windows_reputation_managed,
 };
 
+pub mod page_forms;
 #[cfg(feature = "agentic-browser")]
 pub mod page_reader;
+pub mod page_translate;
 #[cfg(all(target_os = "macos", feature = "blocker-bench"))]
 pub use platform::macos::qa_capture::capture_window_png;
 mod pane_geometry;
@@ -2000,6 +2002,46 @@ impl WebviewEngine {
         }
     }
 
+    /// Asks the page `tab` shows to be filled, or about what it shows, when
+    /// its document is still one at `origin`: see [`page_forms`].
+    pub fn page_form(
+        &self,
+        tab: ItemId,
+        origin: String,
+        call: page_forms::PageFormCall,
+        done: impl FnOnce(Option<serde_json::Value>) + Send + 'static,
+    ) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || page_forms::ask(tab, &origin, &call, done));
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (tab, origin, call);
+            done(None);
+        }
+    }
+
+    /// Carries out one step of translating the page `tab` shows: see
+    /// [`page_translate`]. None for a page that is asleep or has moved on.
+    pub fn page_translate(
+        &self,
+        tab: ItemId,
+        call: page_translate::PageTranslateCall,
+        done: impl FnOnce(Option<serde_json::Value>) + Send + 'static,
+    ) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            host::try_with(move |host| match host.shown_page(tab) {
+                Some(core) => page_translate::ask(&core, &call, done),
+                None => done(None),
+            });
+        });
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (tab, call);
+            done(None);
+        }
+    }
+
     /// Takes the pointer that shows where an agent acts off `tab`'s page.
     #[cfg(feature = "agentic-browser")]
     pub fn page_rest(&self, tab: ItemId) {
@@ -3881,6 +3923,18 @@ impl Engine for WebviewEngine {
     fn set_clean_links(&self, on: bool) {
         // Each view reads it as a load starts: nothing to send to the host.
         clean_links::set(on);
+    }
+
+    fn set_form_offers(&self, passwords: bool, addresses: bool) {
+        // Each view reads it as a document is read. Only the engine's own
+        // password store has to be told, when who asks changes.
+        if !page_forms::set_wanted(passwords, addresses) {
+            return;
+        }
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.apply_password_store(!passwords));
+        });
     }
 
     fn set_consent_refusal(&self, on: bool) {
