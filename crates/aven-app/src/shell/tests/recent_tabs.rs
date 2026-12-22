@@ -235,10 +235,18 @@ fn a_tab_is_captured_while_in_front_never_after_the_switch_hides_it() {
         id: second,
         loading: false,
     }));
-    while let Some(command) = queue.try_recv() {
-        shell.handle(command);
+    // Not in the middle of what the person does first with it: a moment
+    // later, unless it is loading again by then.
+    assert!(queue.try_recv().is_none());
+    assert_eq!(captures(second), 0);
+    for (loading, taken) in [(true, 0), (false, 1)] {
+        shell.items.set_loading(second, loading);
+        shell.handle(Command::LoadedPreviewWake);
+        while let Some(command) = queue.try_recv() {
+            shell.handle(command);
+        }
+        assert_eq!(captures(second), taken);
     }
-    assert_eq!(captures(second), 1);
     let done = engine.tab_preview_completions.lock().unwrap().remove(0);
     done(Some(vec![2]));
     while let Some(command) = queue.try_recv() {
