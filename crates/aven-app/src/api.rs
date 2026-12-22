@@ -277,6 +277,8 @@ pub enum Command {
         session: u64,
     },
     CaptureTabPreview,
+    /// The page last loaded in front has been left in peace for a moment.
+    LoadedPreviewWake,
     TabPreviewReady {
         request: u64,
         bytes: Option<Vec<u8>>,
