@@ -174,6 +174,13 @@ pub(super) fn progress(native: &Native) -> Option<(u64, Option<u64>)> {
         u64::try_from(total).ok().filter(|value| *value > 0),
     ))
 }
+/// Stops a transfer where it is. WebView2 reports the stop as a pause.
+pub(super) fn pause(native: &Native) -> bool {
+    unsafe { native.operation.Pause() }.is_ok()
+}
+pub(super) fn carry_on(native: &Native) -> bool {
+    unsafe { native.operation.Resume() }.is_ok()
+}
 pub(super) fn stop_timer(timer: Timer) {
     drop(timer);
 }
@@ -452,6 +459,7 @@ impl Downloads {
             super::site::SiteAdmission::Hold(hold) => Some(hold),
         };
         let insecure = url::Url::parse(&uri).is_ok_and(|url| is_insecure_source(&url));
+        let fetched = uri.starts_with("https:") || uri.starts_with("http:");
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
             return;
         };
@@ -508,6 +516,14 @@ impl Downloads {
                     // The pause the person asked for. One nobody asked for
                     // falls through and ends the transfer as any other stop.
                     if manager.user_paused(id) {
+                        let mut can_resume = windows::core::BOOL::default();
+                        if unsafe { operation.CanResume(&mut can_resume) }.is_err()
+                            || !can_resume.as_bool()
+                        {
+                            manager.undo_game_pause(id);
+                        }
+                        // The game may have left before the pause settled.
+                        manager.resume_after_game();
                         return Ok(());
                     }
                 }
@@ -603,6 +619,8 @@ impl Downloads {
                 persisting_terminal: false,
                 kept: false,
                 user_pausing: false,
+                game: super::game::ForGame::Free,
+                fetched,
                 site,
                 confirmed: false,
                 deadline: DecisionDeadline::new(DecisionPhase::Admission, Instant::now()),
@@ -815,6 +833,9 @@ impl Downloads {
         partition: Partition,
         id: DownloadId,
     ) -> Result<(), DownloadError> {
+        if self.take_over_game_pause(partition, id) {
+            return Ok(());
+        }
         let operation = {
             let mut active = self.active.borrow_mut();
             let transfer = active
@@ -832,6 +853,7 @@ impl Downloads {
                 })
                 .ok_or(DownloadError::Invalid)?;
             transfer.user_pausing = true;
+            transfer.game = super::game::ForGame::Free;
             transfer.native.operation.clone()
         };
         // No RefCell borrow crosses a COM call.
@@ -885,7 +907,7 @@ impl Downloads {
                 transfer.partition == partition
                     && transfer.record.state == DownloadState::Paused
                     && !transfer.deadline.expired(Instant::now())
-                    && retry_source_alive(&transfer.native.permit)
+                    && transfer.may_continue()
                     && !transfer.cancelling
                     && transfer.destination.is_some()
             })
@@ -914,7 +936,7 @@ impl Downloads {
             transfer.record.state == DownloadState::Paused
                 && !transfer.cancelling
                 && !transfer.deadline.expired(Instant::now())
-                && retry_source_alive(&transfer.native.permit)
+                && transfer.may_continue()
         }) {
             transfer.record.state = DownloadState::Receiving;
             transfer.record.error = None;
@@ -1014,6 +1036,9 @@ impl Downloads {
             .filter(|(_, transfer)| {
                 transfer.record.state == DownloadState::Paused
                     && transfer.native.permit.same_generation(&view.event_permit)
+                    // Without the game it would be receiving, and outlive its
+                    // tab as every receiving download does.
+                    && !transfer.game.held()
             })
             .map(|(id, transfer)| {
                 (
