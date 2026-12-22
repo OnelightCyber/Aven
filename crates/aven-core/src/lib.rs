@@ -42,6 +42,7 @@ pub mod reader_mode;
 pub mod runtime_security;
 /// Pictures of the page in front: their bounds, parts and names.
 pub mod screenshot;
+pub mod scam_guard;
 pub mod search;
 pub mod session;
 pub mod site_list;
