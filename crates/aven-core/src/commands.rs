@@ -213,6 +213,13 @@ pub const REGISTRY: &[CommandSpec] = &[
     command("page.readAloud", "Read Aloud", Keys::NONE, Group::Edit),
     command("page.translate", "Translate Page", Keys::NONE, Group::Edit),
     command(
+        "page.screenshot",
+        "Take Screenshot…",
+        Keys::same("CmdOrCtrl+Shift+X"),
+        Group::Edit,
+    ),
+    command("page.reader", "Reader Mode", Keys::NONE, Group::View),
+    command(
         "page.autofillPassword",
         "AutoFill Password…",
         Keys::NONE,
@@ -1064,6 +1071,16 @@ mod tests {
         assert_eq!(command.title, "Split View…");
         assert_eq!(command.keys, Keys::NONE);
         assert_eq!(command.group, Group::File);
+    }
+
+    #[test]
+    fn the_page_tools_are_registered_and_only_the_picture_has_a_key() {
+        let picture = get("page.screenshot").expect("the screenshot command");
+        assert_eq!(picture.keys, Keys::same("CmdOrCtrl+Shift+X"));
+        assert!(picture.customizable());
+        let reader = get("page.reader").expect("the reader command");
+        assert_eq!(reader.keys, Keys::NONE);
+        assert!(reader.customizable());
     }
 
     #[test]
