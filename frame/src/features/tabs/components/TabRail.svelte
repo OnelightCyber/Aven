@@ -59,13 +59,16 @@
     list: () => list,
     region: () => scroller,
     reorder: () => ({ essential: false }),
-    drop: ({ id, x, y, over, before, page }) => {
+    drop: ({ id, x, y, over, folder, before, page }) => {
       const essential = !!over?.closest("[data-essentials-drop]");
       // A tab that cannot be kept goes back where it was.
       if (essential && !tabDrag.keepable(id)) return;
       if (tabs.inSplit(id) && (essential || over?.closest("[data-tabs-drop]")))
-        void tabDrag.leaveSplit(id, essential || before ? { essential, before } : null);
-      else if (essential) void tabDrag.move(id, true, before);
+        void tabDrag.leaveSplit(
+          id,
+          essential || folder || before ? { essential, folder, before } : null,
+        );
+      else if (essential) void tabDrag.move(id, { essential, folder: null, before });
       else if (page) tabs.dropTab(id, x, y);
     },
   });
@@ -159,6 +162,7 @@
             data-cascade
             style:--cascade={index + 1}
             data-motion-key={`tab:${tab.id}`}
+            data-parent-folder={tabs.folderOf(tab.id) ?? undefined}
             data-aven-tab-id={tab.id}
             data-aven-tab-url={tab.url ?? ""}
             data-aven-projection-revision={tab.projection_revision}
