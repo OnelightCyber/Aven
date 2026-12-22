@@ -18,10 +18,12 @@
   import { EssentialTile } from "$features/essentials";
   import {
     AddressField,
+    ReaderButton,
     SiteDetails,
     SiteHead,
     findInPage,
     loadSiteExtras,
+    toggleReader,
   } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
   import { agentRequest, agentWorking, loadAgentConsent } from "$features/agent";
@@ -53,6 +55,8 @@
   import { uiCommands as ui } from "$domain/ui-commands";
   import { untrack, type Component, type Snippet } from "svelte";
   import { clearRequest } from "$domain/site-data";
+  import * as screenshotRequest from "$session/screenshot-request.svelte";
+  import { loadScreenshot } from "$features/screenshot";
   import { BlockerShield, HidingBar, hideElements, toggleSiteProtection } from "$features/blocker";
 
   import { onDestroy, onMount, tick } from "svelte";
@@ -414,6 +418,18 @@
     if (clearRequest.pending() && !untrack(() => ClearSiteData))
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
   });
+  // The same for the picture of a page and the choice of its part.
+  let ScreenshotDialog = $state.raw<Component | null>(null);
+  $effect(() => {
+    if (screenshotRequest.pending() && !untrack(() => ScreenshotDialog))
+      void loadScreenshot().then(
+        (module) => (ScreenshotDialog = module.default),
+        () => {
+          screenshotRequest.done();
+          notices.show(m.screenshot_failed(), "picture");
+        },
+      );
+  });
 
   let handledCommand = 0;
   $effect(() => {
@@ -426,6 +442,8 @@
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id === "page.readAloud") void readAloud.toggle().then(readingStarted);
       if (command.id === "page.translate") void translate(tabs.activeId(), "toggle").then(asked);
+      if (command.id === "page.reader") void toggleReader();
+      if (command.id === "page.screenshot") screenshotRequest.ask();
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       if (command.id === "find.show") findInPage.show(tabs.activeId());
@@ -580,6 +598,7 @@
           -->
             <AddressField {compact}>
               {#snippet trailing(page)}
+                {#if IS_WINDOWS}<ReaderButton />{/if}
                 <UtilityTray
                   label={page === null
                     ? m.utilities()
@@ -910,6 +929,7 @@
     }}
   />{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
+{#if ScreenshotDialog}<ScreenshotDialog />{/if}
 
 <style>
   .stage-column {
