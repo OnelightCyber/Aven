@@ -396,10 +396,17 @@ fn home_opens_a_new_tab_until_there_is_a_home_page_then_goes_there_in_the_front_
         .iter()
         .any(|call| call == &format!("create {front} https://home.example.org/ [default]")));
 
+    // Over one of the browser's own pages, that page steps aside for it.
+    shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
+    assert!(shell.active_browser_page().is_some());
+    let _disposition = shell.operation_run_command("nav.home");
+    assert_eq!(shell.active_browser_page(), None);
+
     shell.handle(Command::SetAppSetting {
         key: "tabs.home".into(),
         value: "".into(),
     });
+    let tabs = last(&screen).tabs.len() - 1;
     let _disposition = shell.operation_run_command("nav.home");
     assert_eq!(last(&screen).tabs.len(), tabs + 2);
 }
