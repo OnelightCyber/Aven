@@ -2425,3 +2425,71 @@ async fn a_question_held_past_new_conversation_never_starts() {
     assert_ne!(status.conversation.id, asked);
     assert!(status.conversation.messages.is_empty());
 }
+
+#[tokio::test]
+async fn a_page_is_translated_in_lots_that_carry_nothing_else() {
+    let h = harness(vec![say("[1] Bonjour\n[2] le monde\n[7] rien")]);
+    let translator = h
+        .service
+        .translator(profile(), "fr")
+        .await
+        .expect("a model");
+    assert!(
+        h.client.requests.lock().unwrap().is_empty(),
+        "nothing is sent yet"
+    );
+    let texts = ["Hello", "the world", "unanswered"].map(str::to_owned);
+    let answers = translator.translate(&texts).await.expect("an answer");
+    assert_eq!(
+        answers,
+        [
+            Some("Bonjour".to_owned()),
+            Some("le monde".to_owned()),
+            None
+        ]
+    );
+    let requests = h.client.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].tools.is_empty() && !requests[0].native_search);
+    assert!(requests[0].system[0].text.contains("into French"));
+    let [WorkModelMessage::User(parts)] = requests[0].messages.as_slice() else {
+        panic!("one message");
+    };
+    assert!(matches!(
+        parts.as_slice(),
+        [WorkModelPart::Text(text)] if text == "[1] Hello\n[2] the world\n[3] unanswered"
+    ));
+    // No conversation is kept of it.
+    assert!(h.store.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn nothing_is_translated_with_ai_off_into_an_unknown_language_or_after_a_refusal() {
+    let refused = Turn {
+        error: Some(WorkModelError::Unauthorized),
+        ..Turn::default()
+    };
+    let h = harness(vec![refused]);
+    assert!(h.service.translator(profile(), "xx").await.is_err());
+    let translator = h
+        .service
+        .translator(profile(), "fr")
+        .await
+        .expect("a model");
+    let texts = ["Hello".to_owned()];
+    assert_eq!(
+        translator.translate(&texts).await,
+        Err(PageAssistFaultV1::Model {
+            fault: WorkModelFaultV1::KeyRefused,
+            retry_after_ms: None,
+        })
+    );
+    // Switched off while a page is being translated: nothing more leaves.
+    h.ai.0.store(false, Ordering::Release);
+    assert_eq!(
+        translator.translate(&texts).await,
+        Err(PageAssistFaultV1::AiOff)
+    );
+    assert_eq!(h.client.requests.lock().unwrap().len(), 1);
+    assert!(h.service.translator(profile(), "fr").await.is_err());
+}
