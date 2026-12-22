@@ -1056,6 +1056,45 @@ impl Handle {
         receiver
     }
 
+    /// A picture of the page in front, or why there is none; an unprocessed
+    /// request disconnects the receiver.
+    pub fn take_screenshot(
+        &self,
+        area: aven_core::screenshot::Area,
+    ) -> std::sync::mpsc::Receiver<Result<crate::PageShot, aven_core::screenshot::Refusal>> {
+        let (reply, receiver) = sync_channel(1);
+        if let Err(
+            TryPushError::Full(command)
+            | TryPushError::Sealed(command)
+            | TryPushError::Closed(command),
+        ) = self.queue.try_push(Command::TakeScreenshot { area, reply })
+        {
+            finish_unprocessed_command(command, ShutdownOutcome::Unclean);
+        }
+        receiver
+    }
+
+    /// The page in front's answer to a reader mode request.
+    pub fn reader_mode(
+        &self,
+        action: aven_core::reader_mode::Action,
+        close: String,
+    ) -> std::sync::mpsc::Receiver<aven_core::reader_mode::State> {
+        let (reply, receiver) = sync_channel(1);
+        if let Err(
+            TryPushError::Full(command)
+            | TryPushError::Sealed(command)
+            | TryPushError::Closed(command),
+        ) = self.queue.try_push(Command::ReaderMode {
+            action,
+            close,
+            reply,
+        }) {
+            finish_unprocessed_command(command, ShutdownOutcome::Unclean);
+        }
+        receiver
+    }
+
     pub fn task_snapshot(&self) -> std::sync::mpsc::Receiver<(Vec<aven_ipc::TaskTabView>, u32)> {
         let (reply, receiver) = sync_channel(1);
         if let Err(
