@@ -32,3 +32,7 @@ the Zephium project does not endorse Aven.
 Filter lists bundled under `assets/blocker-seed` keep their own licences
 (CC BY-SA 3.0 and GPL-3.0), listed in that folder's `NOTICE`. Vendored crates
 under `vendor/` keep the licences stated in each of them.
+
+Reader mode finds the article of a page with Mozilla Readability 0.6.0
+(Apache-2.0, Copyright (c) 2010 Arc90 Inc), kept unmodified in
+`vendor/readability` with its licence.
