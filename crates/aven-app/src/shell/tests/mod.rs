@@ -860,6 +860,12 @@ impl Engine for FakeEngine {
         self.log(format!("fill-login {id} {fill:?}"));
         self.native_admission()
     }
+    fn set_form_offers(&self, passwords: bool, addresses: bool) {
+        self.page_preferences
+            .lock()
+            .unwrap()
+            .push(format!("form-offers {passwords} {addresses}"));
+    }
     fn set_consent_refusal(&self, on: bool) {
         self.page_preferences
             .lock()
