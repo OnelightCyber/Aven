@@ -229,6 +229,31 @@ export const commands = {
 	tabVolumeSet: (tab: string, percent: number) => __TAURI_INVOKE<boolean>("tab_volume_set", { tab, percent }),
 	/**  A strong random password, from letters, digits and, if asked, symbols. */
 	vaultGenerate: (length: number, symbols: boolean) => typedError<string, string>(__TAURI_INVOKE("vault_generate", { length, symbols })),
+	/**  The sites never asked about, in order. */
+	vaultNeverList: (profile: string) => typedError<string[], string>(__TAURI_INVOKE("vault_never_list", { profile })),
+	/**  Asks about a site again. */
+	vaultNeverRemove: (profile: string, site: string) => typedError<null, string>(__TAURI_INVOKE("vault_never_remove", { profile, site })),
+	/**  Every address of the profile, by what it is called. */
+	addressesList: (profile: string) => typedError<AddressV1[], string>(__TAURI_INVOKE("addresses_list", { profile })),
+	/**  Adds an address, or changes one. Returns its id. */
+	addressSave: (profile: string, address: AddressV1) => typedError<string, string>(__TAURI_INVOKE("address_save", { profile, address })),
+	/**  Removes an address for good. */
+	addressDelete: (profile: string, id: string) => typedError<null, string>(__TAURI_INVOKE("address_delete", { profile, id })),
+	/**  Everything offered now, for an interface that came up after. */
+	pageOffers: () => __TAURI_INVOKE<PageOfferV1[]>("page_offers"),
+	/**
+	 *  The person's answer to the offer `id`, with the sign-in or the address
+	 *  chosen when there are several. False when the page could not be filled,
+	 *  or the offer is no longer there.
+	 */
+	pageOfferAnswer: (id: number, answer: PageOfferAnswerV1, choice: string | null) => typedError<boolean, string>(__TAURI_INVOKE("page_offer_answer", { id, answer, choice })),
+	/**  The translations standing now, for an interface that came up after. */
+	pageTranslations: () => __TAURI_INVOKE<PageTranslationV1[]>("page_translations"),
+	/**
+	 *  What the person wants of the page `tab` shows. False when there was
+	 *  nothing to do it to; what comes of it is told as it happens.
+	 */
+	pageTranslate: (tab: string, action: PageTranslateActionV1) => __TAURI_INVOKE<boolean>("page_translate", { tab, action }),
 	/**
 	 *  Imports a CSV file of passwords the person exported from another
 	 *  browser or password manager (Opera, Opera GX, Chrome, Edge, Brave,
@@ -1150,6 +1175,26 @@ export type AccountV1 = {
 	notice: AccountNoticeV1 | null,
 	/**  Hosted calls whose charge was not confirmed when they ended. */
 	unsettled: AccountRequestV1[],
+};
+
+/**  An address, as the settings page lists and changes it. */
+export type AddressV1 = {
+	/**  Empty for one that is not kept yet. */
+	id: string,
+	/**  What the person calls it, such as Home. */
+	label: string,
+	given: string,
+	family: string,
+	organization: string,
+	line1: string,
+	line2: string,
+	postal: string,
+	city: string,
+	region: string,
+	/**  A two-letter country code, or empty. */
+	country: string,
+	phone: string,
+	email: string,
 };
 
 /**  The person's answer. */
@@ -2644,6 +2689,38 @@ export type PageAssistSuggestionV1 = "summarize" | "key_points" | "key_numbers" 
 /**  Larger, easier-to-read text on this site. */
 "readable";
 
+export type PageOfferAnswerV1 = "accept" |
+/**  Never ask about this site's sign-ins. */
+"never" | "dismiss";
+
+export type PageOfferChoiceV1 = {
+	id: string,
+	label: string,
+};
+
+export type PageOfferKindV1 =
+/**  Keep a sign-in the vault does not have. */
+"save" |
+/**  Put a changed password in the sign-in kept. */
+"update" |
+/**  Make a password for a site being joined. */
+"make" |
+/**  Fill a sign-in kept for this site. */
+"fill" |
+/**  Fill an address. */
+"address";
+
+/**  An offer as the interface shows it. It never holds a password. */
+export type PageOfferV1 = {
+	id: number,
+	tab: string,
+	kind: PageOfferKindV1,
+	site: string,
+	/**  The name of the sign-in, when it has one. */
+	name: string,
+	choices: PageOfferChoiceV1[],
+};
+
 /**
  *  Closed page capability names rendered by browser-owned chrome. Native
  *  permission strings and page-controlled labels never cross this boundary.
@@ -2782,6 +2859,36 @@ export type PageStylesV1 = {
 	tab: string,
 	site: string | null,
 	styles: PageStyleV1[],
+};
+
+export type PageTranslateActionV1 =
+/**  Translates the page, or gives it its own words back. */
+"toggle" |
+/**  Agrees to the provider that was named, and translates. */
+"agree" |
+/**  Takes a question or a failure away. */
+"dismiss";
+
+export type PageTranslationStateV1 =
+/**  The person has not agreed to this provider yet: nothing was sent. */
+"ask" |
+/**  Asked for, with nothing to show yet. */
+"working" |
+/**  The page is in the person's language as far as it was read. */
+"shown" |
+/**  As shown, and the page has had its share: the rest stays as it was. */
+"full" |
+/**  It ended early. What was translated stays. */
+"failed";
+
+/**  A tab's translation as the interface shows it. */
+export type PageTranslationV1 = {
+	tab: string,
+	state: PageTranslationStateV1,
+	/**  Who the text goes to, and the model there. */
+	provider: string,
+	model: string,
+	fault: PageAssistFaultV1 | null,
 };
 
 export type PanelIntent =
