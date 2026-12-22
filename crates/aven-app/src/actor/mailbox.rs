@@ -69,6 +69,7 @@ enum CoalescedKey {
     Audio(ItemId),
     Media(ItemId),
     Responsiveness(ItemId),
+    Holding(ItemId),
     MemoryPressure,
     SidebarWidth,
     SidebarHidden,
@@ -111,6 +112,7 @@ impl CoalescedKey {
             EngineEvent::AudioChanged { id, .. } => Self::Audio(*id),
             EngineEvent::MediaChanged { id, .. } => Self::Media(*id),
             EngineEvent::PageResponsiveness { id, .. } => Self::Responsiveness(*id),
+            EngineEvent::PageHolding { id, .. } => Self::Holding(*id),
             EngineEvent::FullscreenChanged { id, .. } => Self::Fullscreen(*id),
             EngineEvent::SplitChanged { window, .. } => Self::Split(*window),
             EngineEvent::ContentRulesSettled {
@@ -130,13 +132,13 @@ impl CoalescedKey {
 const NORMAL_COMMAND_CAPACITY: usize = 960;
 // Each tracked tab can have one latest URL, presentation, navigation failure,
 // terminal view-state, zoom settlement, native-action failure, media-capture,
-// audio and fullscreen fact. Each profile can independently have one process-exit
+// audio, fullscreen and holding fact. Each profile can independently have one process-exit
 // fact, compiler-result wake, preference-store wake, native-policy settlement,
 // and durable-deletion callback wakeup. The current single-window shell can
 // have one native split fact, and the process can have one sticky
 // runtime-update fact. Reserve all of those independently of the
 // already-accepted user FIFO.
-const MAX_CRITICAL_LIFECYCLE_FACTS: usize = aven_core::session::MAX_SESSION_ITEMS * 11
+const MAX_CRITICAL_LIFECYCLE_FACTS: usize = aven_core::session::MAX_SESSION_ITEMS * 12
     + aven_core::session::MAX_SESSION_PROFILES * 7
     + aven_core::extensions::MAX_PENDING_EXTENSION_BROWSER_REQUESTS
     + aven_core::permissions::MAX_PENDING_PAGE_PERMISSION_REQUESTS
@@ -271,6 +273,7 @@ enum RecoveryKey {
     TabPreview,
     MediaCapture(ItemId),
     Audio(ItemId),
+    Holding(ItemId),
     Fullscreen(ItemId),
     RuntimeRestart,
     MemoryPressure,
@@ -298,6 +301,7 @@ fn recovery_key(command: &Command) -> Option<RecoveryKey> {
             Some(RecoveryKey::MediaCapture(*id))
         }
         Command::Engine(EngineEvent::AudioChanged { id, .. }) => Some(RecoveryKey::Audio(*id)),
+        Command::Engine(EngineEvent::PageHolding { id, .. }) => Some(RecoveryKey::Holding(*id)),
         Command::Engine(EngineEvent::FullscreenChanged { id, .. }) => {
             Some(RecoveryKey::Fullscreen(*id))
         }
@@ -1391,6 +1395,7 @@ fn command_is_critical(command: &Command) -> bool {
                     | EngineEvent::InsecureAutofillRequested { .. }
                     | EngineEvent::MediaCaptureChanged { .. }
                     | EngineEvent::AudioChanged { .. }
+                    | EngineEvent::PageHolding { .. }
                     | EngineEvent::FullscreenChanged { .. }
                     | EngineEvent::ExtensionActionsInvalidated { .. }
                     | EngineEvent::NavigationFailed { .. }
