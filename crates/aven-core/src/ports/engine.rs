@@ -1096,6 +1096,9 @@ pub trait Engine {
     /// 0 lifts the limit. Takes effect on the views already open and on
     /// those made later.
     fn set_network_limit(&self, _kilobits_per_second: u32) {}
+    /// Whether the downloads under way wait for a game: those that can be
+    /// taken up again are paused now, and resumed when this is lifted.
+    fn hold_downloads_for_game(&self, _on: bool) {}
     /// Whether trackers are taken out of the addresses pages are about to
     /// load: a link clicked, a redirection on the way. Takes effect on the
     /// views already open and on those made later.
