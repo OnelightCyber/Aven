@@ -93,6 +93,7 @@
       const rate = rates.observe(entry.id, Number(entry.received));
       return transferLine(entry, rate) || labels.receiving();
     }
+    if (entry.held_for_game) return m.download_held_for_game();
     if (entry.state === "paused" && !entry.error) return m.download_user_paused();
     if (entry.state === "held")
       return entry.insecure ? m.download_held_insecure_prompt() : m.download_held_prompt();
