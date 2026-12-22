@@ -86,6 +86,8 @@ const defaults = {
   "privacy.smartscreen": "true",
   "privacy.cookie-banners": "true",
   "privacy.clean-links": "true",
+  "passwords.offer": "true",
+  "addresses.offer": "true",
   "privacy.streamer-mode": "false",
   "privacy.streamer-auto": "true",
   "privacy.cookie-banners-except": "",
