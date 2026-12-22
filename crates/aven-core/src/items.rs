@@ -765,6 +765,9 @@ impl Items {
         if !tab.view {
             return false;
         }
+        if tab.holds_person() {
+            tab.page_request = None;
+        }
         tab.view = false;
         tab.capture = None;
         tab.audio.silence();
@@ -848,17 +851,20 @@ impl Items {
     }
 
     /// A sign-in prompt holds the page's load, so nothing else replaces it
-    /// while it waits; a newer sign-in prompt does.
+    /// while it waits; a newer sign-in prompt does. A page that holds the
+    /// person never pushes away the card that says so by asking for more.
     pub fn set_page_request(&mut self, id: ItemId, request: crate::item::PageRequest) -> bool {
         use crate::item::PageRequest;
         match self.tab_mut(id) {
             Some(tab)
                 if tab.content == TabContent::Web
-                    && (matches!(request, PageRequest::HttpAuth(_))
-                        || !matches!(
-                            tab.page_request.as_deref(),
-                            Some(PageRequest::HttpAuth(_))
-                        )) =>
+                    && match tab.page_request.as_deref() {
+                        Some(PageRequest::Holding) => false,
+                        Some(PageRequest::HttpAuth(_)) => {
+                            matches!(request, PageRequest::HttpAuth(_))
+                        }
+                        _ => true,
+                    } =>
             {
                 tab.page_request = Some(Box::new(request));
                 tab.page_request_serial = tab.page_request_serial.wrapping_add(1);
@@ -919,7 +925,11 @@ impl Items {
                 return false;
             }
             tab.url = Some(url);
-            tab.page_request = None;
+            // The engine says when a page that held the person is gone: one
+            // that only changes its own address is still there.
+            if !tab.holds_person() {
+                tab.page_request = None;
+            }
             tab.failure = None;
             self.pending_navigations.remove(&id);
             self.opening.remove(&id);
@@ -1460,6 +1470,35 @@ mod tests {
             items.ensure_view(id(1)).as_slice(),
             [Effect::CreateView { url, .. }] if url == "https://example.com/path"
         ));
+    }
+
+    #[test]
+    fn a_page_that_holds_the_person_cannot_push_its_card_away() {
+        use crate::item::PageRequest;
+        let mut items = Items::default();
+        assert!(items.insert_tab(id(1), today()));
+        items.navigate(id(1), "https://alert.example/");
+        assert!(items.set_committed_url_str(id(1), "https://alert.example/"));
+        assert!(items.set_page_request(id(1), PageRequest::Popup { url: None }));
+        assert!(items.set_page_request(id(1), PageRequest::Holding));
+        let serial = items.tab(id(1)).unwrap().page_request_serial;
+
+        for request in [
+            PageRequest::Popup { url: None },
+            PageRequest::Unresponsive,
+            PageRequest::Holding,
+        ] {
+            assert!(!items.set_page_request(id(1), request));
+        }
+        assert!(items.set_committed_url_str(id(1), "https://alert.example/#again"));
+        let tab = items.tab(id(1)).unwrap();
+        assert!(tab.holds_person());
+        // The answer given to the card shown is still an answer to it.
+        assert_eq!(tab.page_request_serial, serial);
+
+        // Without its page there is nobody to leave.
+        assert!(items.mark_view_discarded(id(1)));
+        assert!(!items.tab(id(1)).unwrap().holds_person());
     }
 
     #[test]
