@@ -70,6 +70,23 @@ impl NavigationHistory {
         )
     }
 
+    /// Where in the list the entry shown is.
+    pub(crate) fn position(&self) -> usize {
+        self.current
+    }
+
+    /// How many entries in a row show the page the current one does, itself
+    /// included. Where in the page does not count.
+    pub(crate) fn repeats(&self) -> usize {
+        fn page(entry: &NavigationEntry) -> &str {
+            entry.url.split('#').next().unwrap_or_default()
+        }
+        let current = page(&self.entries[self.current]);
+        let same = |entry: &&NavigationEntry| page(entry) == current;
+        let (before, from) = self.entries.split_at(self.current);
+        before.iter().rev().take_while(same).count() + from.iter().take_while(same).count()
+    }
+
     /// The id of the entry `offset` steps from the current one, but only if it
     /// is still at `url`: the page may have moved since the list was shown.
     pub(crate) fn entry_at(&self, offset: i32, url: &str) -> Option<i64> {
@@ -103,6 +120,32 @@ mod tests {
             })
             .collect();
         serde_json::json!({ "currentIndex": current, "entries": entries }).to_string()
+    }
+
+    #[test]
+    fn entries_that_show_the_same_page_are_counted_around_the_current_one() {
+        let repeats = |current, urls: &[&str]| parse(&response(current, urls)).unwrap().repeats();
+        let page = "https://a.test/x";
+        assert_eq!(repeats(0, &[page]), 1);
+        assert_eq!(
+            repeats(
+                2,
+                &[
+                    "https://b.test/",
+                    page,
+                    "https://a.test/x#1",
+                    "https://a.test/x#2",
+                    "https://a.test/y",
+                    page
+                ]
+            ),
+            3
+        );
+        // Another query is another page, as the steps of an application are.
+        assert_eq!(
+            repeats(1, &["https://a.test/x?p=1", "https://a.test/x?p=2"]),
+            1
+        );
     }
 
     #[test]
