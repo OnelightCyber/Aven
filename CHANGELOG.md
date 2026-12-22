@@ -12,6 +12,18 @@ Notable changes to Aven. The format follows
   tabs for you ("close my YouTube tabs"). It shows the exact list first and
   nothing closes before you approve it; a tab that moved to another page in
   the meantime stays open. Closed tabs can be reopened as usual.
+- Aven asks whether to keep the password you just signed in with, in its own
+  encrypted vault, and whether to update one that changed. Where you join a
+  site it makes a strong password, fills it in and keeps it, and it fills the
+  sign-ins you have when you stop at a field. "Never for this site" is one
+  click, private windows are never asked about, and Settings, Vault turns it
+  all off.
+- Your addresses (Settings, Vault) fill a delivery form in one click, in the
+  words each site uses. Bank cards are never read nor filled.
+- Translate a page (menu, Translate Page) into your language with the AI you
+  connected, as you scroll, and go back to the original in one click. Aven
+  tells you who the text goes to and asks once; private windows and the bank,
+  payment, health and public services it knows are never sent.
 - The sidebar is yours to set (Settings, Appearance): expanded, kept as a
   rail of icons, or hidden until the pointer reaches the edge; its width; and
   whether it shows the player and the memory line. The rail now stays when it
