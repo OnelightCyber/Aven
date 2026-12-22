@@ -163,6 +163,7 @@ impl Shell {
                 return;
             }
         }
+        self.load_collapsed_folders();
         // The authoritative Store must decode the earlier QA Settings-tab
         // snapshot byte-exactly before any mutation. Settings is window-scoped
         // again; retire only those inert typed rows before first projection.
