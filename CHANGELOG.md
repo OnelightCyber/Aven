@@ -28,6 +28,22 @@ Notable changes to Aven. The format follows
   rail of icons, or hidden until the pointer reaches the edge; its width; and
   whether it shows the player and the memory line. The rail now stays when it
   is chosen, and the shortcut goes back to the shape used last.
+- Take a picture of a page (`Ctrl` `Shift` `X`): what you see, a part you
+  draw, or the whole page to its end. Copy it, or save it to your download
+  folder. A picture copied from a private window stays out of the clipboard
+  history.
+- Reader mode shows the article alone, without the ads and the menus, in the
+  text size, width and colors you pick. Its button comes up in the address
+  field on pages that read like an article, and read aloud follows it.
+- Folders for your tabs: put a tab in one from its menu or by dropping it,
+  name it, fold it away. "Close Duplicate Tabs" keeps one tab of each page
+  and leaves the ones in use.
+- During a game, downloads wait and go on by themselves after it, and
+  notifications come once you are done. Each has its switch in Settings.
+- Aven stops the pages that hold you ("your computer is infected"): the ones
+  that take the screen, open message after message or undo Back. It gives the
+  screen back and offers a way out. Pages are checked on your computer and
+  nothing is sent; you can trust a site, or turn this off.
 
 ### Changed
 
