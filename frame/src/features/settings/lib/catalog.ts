@@ -1,3 +1,4 @@
+import { readerLook } from "$domain/reader";
 import * as m from "$shared/i18n/messages";
 export const fields = {
   "privacy.cleanup": {
@@ -637,6 +638,30 @@ export const fields = {
       { value: "125", label: m.pref_read_aloud_rate_option_2 },
       { value: "150", label: m.pref_read_aloud_rate_option_3 },
     ],
+  },
+  "reader.text-size": {
+    section: "appearance",
+    windowsOnly: true,
+    label: m.pref_reader_text_size,
+    description: m.pref_reader_text_size_help,
+    initial: "19",
+    options: readerLook.TEXT_SIZES,
+  },
+  "reader.width": {
+    section: "appearance",
+    windowsOnly: true,
+    label: m.pref_reader_width,
+    description: m.pref_reader_width_help,
+    initial: "medium",
+    options: readerLook.WIDTHS,
+  },
+  "reader.theme": {
+    section: "appearance",
+    windowsOnly: true,
+    label: m.pref_reader_theme,
+    description: m.pref_reader_theme_help,
+    initial: "auto",
+    options: readerLook.THEMES,
   },
   "performance.battery-saver": {
     section: "performance",
