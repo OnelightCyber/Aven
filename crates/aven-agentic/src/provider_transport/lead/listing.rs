@@ -705,8 +705,8 @@ mod tests {
             seen,
             [
                 ("Claude Sonnet", 200_000),
-                ("local-model", 32_768),
-                ("bare", 128_000)
+                ("bare", 128_000),
+                ("local-model", 32_768)
             ]
         );
         // Pictures someone attached, yes; driving a page from them, no.
