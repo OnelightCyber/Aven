@@ -49,7 +49,7 @@ pub fn install_fullscreen_observer(
     Ok(FullscreenObserver { core, token })
 }
 
-fn contains_fullscreen_element(core: &ICoreWebView2) -> bool {
+pub(super) fn contains_fullscreen_element(core: &ICoreWebView2) -> bool {
     let mut contains = BOOL(0);
     // SAFETY: STA-owned core and an initialized out value.
     unsafe { core.ContainsFullScreenElement(&mut contains) }.is_ok() && contains.as_bool()
@@ -152,6 +152,59 @@ fn protocol(
     .is_ok()
 }
 
+/// What `expression` comes to in a world of the browser's own in the main
+/// frame, where the page can neither see nor change it; none when it could
+/// not be had. `settles` waits for the promise it returns.
+pub(super) fn in_own_world(
+    core: &ICoreWebView2,
+    world: &'static str,
+    expression: &str,
+    settles: bool,
+    done: impl FnOnce(Option<serde_json::Value>) + 'static,
+) {
+    let (made, asked) = (core.clone(), core.clone());
+    let expression = expression.to_owned();
+    crate::devtools::call(core, "Page.getFrameTree", "{}", move |response| {
+        let Some(frame) = response.as_deref().and_then(main_frame_id) else {
+            return done(None);
+        };
+        let parameters = serde_json::json!({ "frameId": frame, "worldName": world });
+        crate::devtools::call(
+            &made,
+            "Page.createIsolatedWorld",
+            &parameters.to_string(),
+            move |response| {
+                let Some(context) = response.as_deref().and_then(execution_context) else {
+                    return done(None);
+                };
+                let parameters = serde_json::json!({
+                    "expression": expression,
+                    "contextId": context,
+                    "awaitPromise": settles,
+                    "returnByValue": true,
+                });
+                crate::devtools::call(
+                    &asked,
+                    "Runtime.evaluate",
+                    &parameters.to_string(),
+                    move |response| done(response.as_deref().and_then(settled)),
+                );
+            },
+        );
+    });
+}
+
+/// What a `Runtime.evaluate` came to, unless the script failed.
+fn settled(response: &str) -> Option<serde_json::Value> {
+    let mut value: serde_json::Value = serde_json::from_str(response).ok()?;
+    if value.get("exceptionDetails").is_some() {
+        return None;
+    }
+    value
+        .pointer_mut("/result/value")
+        .map(serde_json::Value::take)
+}
+
 fn main_frame_id(response: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(response).ok()?;
     value
@@ -188,7 +241,23 @@ fn exit_completed(response: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{execution_context, exit_completed, main_frame_id};
+    use super::{execution_context, exit_completed, main_frame_id, settled};
+
+    #[test]
+    fn what_a_script_came_to_is_read_only_when_it_did_not_fail() {
+        assert_eq!(
+            settled(r#"{"result":{"type":"boolean","value":true}}"#),
+            Some(serde_json::Value::Bool(true))
+        );
+        for reply in [
+            r#"{"result":{"type":"boolean","value":true},"exceptionDetails":{}}"#,
+            r#"{"result":{"type":"undefined"}}"#,
+            "{}",
+            "not json",
+        ] {
+            assert_eq!(settled(reply), None, "{reply}");
+        }
+    }
 
     #[test]
     fn protocol_replies_are_read_strictly() {
