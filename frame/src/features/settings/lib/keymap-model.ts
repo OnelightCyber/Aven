@@ -57,6 +57,8 @@ const TITLES: Record<string, () => string> = {
   "tab.recent.previous": m.command_tab_recent_previous,
   "tab.above": m.command_tab_above,
   "tab.below": m.command_tab_below,
+  "tab.newFolder": m.native_new_folder_with_this_tab,
+  "tab.closeDuplicates": m.native_close_duplicate_tabs,
   "space.next": m.command_space_next,
   "space.previous": m.command_space_previous,
   "profile.next": m.command_profile_next,
