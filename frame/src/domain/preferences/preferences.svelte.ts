@@ -55,6 +55,8 @@ const defaults = {
   "performance.after": "30",
   "performance.memory": "balanced",
   "performance.game-mode": "true",
+  "performance.game-downloads": "true",
+  "performance.game-notifications": "true",
   "performance.battery-saver": "true",
   "read-aloud.rate": "100",
   "reader.text-size": "19",
