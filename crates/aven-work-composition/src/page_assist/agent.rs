@@ -827,6 +827,8 @@ async fn run_tool(reply: &Reply, text: &mut Text, call: Call) -> Result<ToolOutc
     Ok(match call {
         Call::ListTabs => Ok(list_tabs(reply)),
         Call::ReadPage { tab } => read_page(reply, &tab).await,
+        Call::ShowTab { tab } => show_tab(reply, text, &tab),
+        Call::CloseTabs { tabs } => return close_tabs(reply, text, tabs).await,
         Call::ShowItems { items } => show_items(reply, text, items).await,
         Call::OpenTabs { targets } => open_tabs(reply, text, targets).await,
         Call::GoTo { target, new_tab } => go_to(reply, text, &target, new_tab).await,
@@ -894,6 +896,142 @@ async fn read_page(reply: &Reply, handle: &str) -> ToolOutcome {
                 .to_owned(),
         ),
     }
+}
+
+/// The open tab behind `handle`, as its Space lists it now.
+fn listed_tab(reply: &Reply, handle: &str) -> Option<super::port::TabSummary> {
+    let id = reply.tab_of(handle)?;
+    reply
+        .service
+        .ports()
+        .tabs
+        .list(&reply.profile, &reply.space)
+        .into_iter()
+        .find(|tab| tab.id == id)
+}
+
+/// A tab's title as a label quotes it; its host when it has none.
+fn tab_name(tab: &super::port::TabSummary) -> String {
+    let title = text::bounded(&text::clean(&tab.title), 80).replace(['"', '“', '”'], "'");
+    if title.is_empty() {
+        tab.url.as_deref().map(host_of).unwrap_or_default()
+    } else {
+        title
+    }
+}
+
+/// An open tab brought to the front. The reply works there from now on.
+fn show_tab(reply: &Reply, text: &mut Text, handle: &str) -> ToolOutcome {
+    let tab = listed_tab(reply, handle)
+        .ok_or_else(|| format!("{handle} is not an open tab from list_tabs."))?;
+    let shown = reply.service.ports().tabs.show(&reply.profile, &tab.id);
+    reply.add_block(
+        text,
+        PageAssistBlockV1::Steps {
+            steps: vec![PageAssistStepV1 {
+                index: 0,
+                label: format!("Show \"{}\"", tab_name(&tab)),
+                category: None,
+                state: if shown {
+                    PageAssistStepStateV1::Done
+                } else {
+                    PageAssistStepStateV1::Failed
+                },
+                reason: (!shown).then_some(PageAssistStepReasonV1::Refused),
+            }],
+        },
+    );
+    if !shown {
+        return Err(format!("{handle} could not be shown."));
+    }
+    reply.with_data(|data| data.working = Some(tab.id.clone()));
+    Ok(format!(
+        "{handle} is in front now. Call read_page {handle} if you need what it says."
+    ))
+}
+
+/// Closes the tabs the person approves, and only those: the list is asked
+/// about in every mode, and a tab that moved to another page meanwhile stays.
+async fn close_tabs(
+    reply: &Reply,
+    text: &mut Text,
+    handles: Vec<String>,
+) -> Result<ToolOutcome, End> {
+    let mut tabs: Vec<super::port::TabSummary> = Vec::new();
+    for handle in &handles {
+        let Some(tab) = listed_tab(reply, handle) else {
+            return Ok(Err(format!(
+                "{handle} is not an open tab from list_tabs; nothing was closed."
+            )));
+        };
+        if !tabs.iter().any(|known| known.id == tab.id) {
+            tabs.push(tab);
+        }
+    }
+    let rows: Vec<PageAssistClosingV1> = tabs
+        .iter()
+        .map(|tab| PageAssistClosingV1 {
+            title: tab_name(tab),
+            host: tab.url.as_deref().map(host_of).unwrap_or_default(),
+        })
+        .collect();
+    let shown = |state| PageAssistBlockV1::CloseTabs {
+        tabs: rows.clone(),
+        state,
+    };
+    let block = reply.add_block(text, shown(PageAssistStepStateV1::Confirm));
+    match decision(reply, block).await {
+        Ok(PageAssistDecisionV1::Approve) if reply.cancel.reason().is_none() => {}
+        Ok(PageAssistDecisionV1::Approve) => {
+            reply.set_block(block, shown(PageAssistStepStateV1::Skipped));
+            return Ok(Err("Stopped before anything was closed.".to_owned()));
+        }
+        Ok(PageAssistDecisionV1::Decline) => {
+            reply.set_block(block, shown(PageAssistStepStateV1::Declined));
+            return Ok(Err(
+                "The person kept these tabs open. Do not ask again.".to_owned()
+            ));
+        }
+        Err(reason) => {
+            reply.set_block(block, shown(PageAssistStepStateV1::Skipped));
+            return Err(End::Cancelled(reason));
+        }
+    }
+    let ports = reply.service.ports();
+    let now = ports.tabs.list(&reply.profile, &reply.space);
+    let closed = tabs
+        .iter()
+        .filter(|tab| {
+            now.iter()
+                .any(|open| open.id == tab.id && open.url == tab.url)
+                && ports.tabs.close(&reply.profile, &tab.id)
+        })
+        .count();
+    reply.with_data(|data| {
+        if data
+            .working
+            .as_ref()
+            .is_some_and(|working| tabs.iter().any(|tab| tab.id == *working))
+        {
+            data.working = None;
+        }
+    });
+    reply.set_block(
+        block,
+        shown(if closed == 0 {
+            PageAssistStepStateV1::Failed
+        } else {
+            PageAssistStepStateV1::Done
+        }),
+    );
+    Ok(if closed == 0 {
+        Err("None of these tabs could be closed.".to_owned())
+    } else {
+        Ok(format!(
+            "Closed {closed} of {} tabs. The person can reopen them from recently closed.",
+            tabs.len()
+        ))
+    })
 }
 
 async fn show_items(reply: &Reply, text: &mut Text, calls: Vec<ItemCall>) -> ToolOutcome {
