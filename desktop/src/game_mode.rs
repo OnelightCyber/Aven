@@ -394,7 +394,7 @@ mod native {
         PROCESS_MEMORY_COUNTERS_EX2,
     };
     use windows::Win32::System::Threading::{
-        GetProcessTimes, OpenProcess, ProcessPowerThrottling, SetPriorityClass,
+        GetPriorityClass, GetProcessTimes, OpenProcess, ProcessPowerThrottling, SetPriorityClass,
         SetProcessInformation, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
         PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
         PROCESS_POWER_THROTTLING_STATE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION,
