@@ -535,6 +535,7 @@ impl Shell {
             EngineEvent::PageResponsiveness { id, responding } => {
                 self.on_page_responsiveness(id, responding)
             }
+            EngineEvent::PageHolding { id, holding } => self.on_page_holding(id, holding),
             EngineEvent::FullscreenChanged { id, active } => self.on_fullscreen_changed(id, active),
             EngineEvent::PermissionRequested {
                 id,
@@ -753,10 +754,12 @@ impl Shell {
                     .tab(id)
                     .and_then(|tab| tab.url.as_ref())
                     .is_none_or(|previous| !same_browser_origin(previous, &committed_url));
+                let before = self.items.tab(id).and_then(|tab| tab.url.clone());
                 if !self.items.set_committed_url(id, committed_url.clone()) {
                     crate::diagnostic!("engine: rejected invalid or unknown committed URL event");
                     return;
                 }
+                self.trails.moved(id, before.as_ref(), &committed_url);
                 if uncovered {
                     // The view holds a real document again; lay it out before
                     // its presentation is acknowledged.
@@ -892,6 +895,7 @@ impl Shell {
             | EngineEvent::AudioChanged { id, .. }
             | EngineEvent::MediaChanged { id, .. }
             | EngineEvent::PageResponsiveness { id, .. }
+            | EngineEvent::PageHolding { id, .. }
             | EngineEvent::FullscreenChanged { id, .. } => self.profile_of_item(*id),
             EngineEvent::PermissionRequested { profile, .. }
             | EngineEvent::WorkPageFavicon { profile, .. } => Some(*profile),
