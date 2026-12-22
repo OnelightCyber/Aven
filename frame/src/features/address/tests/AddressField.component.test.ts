@@ -6,6 +6,7 @@ import { revision, tabFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
 import { preferences } from "$domain/preferences";
 import { uiCommands } from "$domain/ui-commands";
+import { fullColumnShown } from "$session/sidebar-mode.svelte";
 import AddressFieldHost from "./AddressFieldHost.svelte";
 
 const native = vi.hoisted(() => ({
@@ -45,6 +46,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsBootstrap: async () => {},
     runCommand: async () => ({ accepted: true, operation_id: null }),
     launcherEdit: native.edit,
+    sidebarSetWidth: async () => {},
+    sidebarSetHidden: async () => {},
     tabsAnswerPageRequest: native.answer as never,
     settingGet: async (key: string) => (key === "zoom.default" ? native.defaultZoom : null),
   });
@@ -227,6 +230,26 @@ test("a page that stopped responding offers to wait or reload", async () => {
     page_request: null,
   });
   await expect.element(screen.getByRole("alertdialog")).not.toBeInTheDocument();
+});
+
+test("the whole column shows for as long as a page's hold is unanswered", async () => {
+  const { screen } = await field();
+  const tab = tabs.activeTab()!;
+  expect(fullColumnShown()).toBe(false);
+  emitNativeEvent("tabChanged", {
+    ...tab,
+    projection_revision: stamp(),
+    page_request: { kind: "holding", site: "alert.example" },
+    page_request_serial: 9,
+  });
+  const card = screen.getByRole("alertdialog");
+  await expect.element(card).toHaveTextContent("This page is trying to hold you here");
+  expect(fullColumnShown()).toBe(true);
+  await card.getByRole("button", { name: "Leave" }).click();
+  expect(native.answer).toHaveBeenLastCalledWith(tab.id, 9, "allow");
+  emitNativeEvent("tabChanged", { ...tab, projection_revision: stamp(), page_request: null });
+  await expect.element(screen.getByRole("alertdialog")).not.toBeInTheDocument();
+  expect(fullColumnShown()).toBe(false);
 });
 
 const told = (screen: { container: Element }) =>
