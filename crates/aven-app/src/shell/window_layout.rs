@@ -340,6 +340,18 @@ impl Shell {
             .then_some(Pane::Leaf(active))
     }
 
+    /// Where the page of `id` stands in the window, a pane of its own in a
+    /// split; none when it is not laid out.
+    pub(super) fn page_place(&self, id: ItemId) -> Option<Rect> {
+        let win = self.windows.focused()?;
+        let tree = self.pane_tree()?;
+        let region =
+            layout::compute(win.size, win.mode, win.metrics, self.present(&tree)).content?;
+        split::layout(&tree, region, win.metrics.gap)
+            .into_iter()
+            .find_map(|(pane, place)| (pane == id).then_some(place))
+    }
+
     pub(super) fn content_region(&self) -> Rect {
         let Some(win) = self.windows.focused() else {
             return Rect::default();
