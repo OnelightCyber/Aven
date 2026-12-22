@@ -14,6 +14,20 @@ use crate::navigation;
 use crate::ports::engine::NavigationRequestId;
 use crate::spaces::RemovedProfileSpaces;
 
+pub const MAX_FOLDER_NAME_CHARS: usize = 60;
+
+/// The name a folder keeps of what the person typed, if any of it says
+/// something.
+pub fn folder_name(name: &str) -> Option<String> {
+    let name: String = crate::session::bounded_name(name.trim(), "")
+        .trim()
+        .chars()
+        .take(MAX_FOLDER_NAME_CHARS)
+        .collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
     CreateView {
@@ -256,8 +270,6 @@ impl Items {
         })
     }
 
-    /// Removes an item and its whole subtree. Returns `Close` effects for
-    /// every removed tab that had a live view.
     /// Reparents one existing tab without recreating its native identity or
     /// cancelling navigation. The caller authorizes the profile/space scope.
     pub fn move_tab_to_root(
@@ -295,15 +307,7 @@ impl Items {
         }) {
             return false;
         }
-        let parent = item.parent;
-        let old_placement = item.placement;
-        let siblings = match parent {
-            Some(parent) => self.children.get_mut(&parent),
-            None => self.roots.get_mut(&old_placement),
-        };
-        if let Some(siblings) = siblings {
-            siblings.retain(|item| *item != id);
-        }
+        self.unlist(id);
         let target = self.roots.entry(placement).or_default();
         let index = before
             .and_then(|before| target.iter().position(|item| *item == before))
@@ -316,22 +320,189 @@ impl Items {
         true
     }
 
-    pub fn remove(&mut self, id: ItemId) -> Vec<Effect> {
-        let Some(item) = self.items.get(&id) else {
-            return Vec::new();
-        };
-        match item.parent {
-            Some(parent) => {
-                if let Some(list) = self.children.get_mut(&parent) {
-                    list.retain(|x| *x != id);
-                }
-            }
-            None => {
-                if let Some(list) = self.roots.get_mut(&item.placement) {
-                    list.retain(|x| *x != id);
-                }
+    /// The row at the top of the list that holds `id`: its folder, or itself.
+    pub fn root_of(&self, id: ItemId) -> ItemId {
+        let mut root = id;
+        for _ in 0..=crate::session::MAX_ITEM_TREE_DEPTH {
+            match self.items.get(&root).and_then(|item| item.parent) {
+                Some(parent) => root = parent,
+                None => break,
             }
         }
+        root
+    }
+
+    pub fn is_folder(&self, id: ItemId) -> bool {
+        self.items
+            .get(&id)
+            .is_some_and(|item| matches!(item.kind, ItemKind::Folder { .. }))
+    }
+
+    /// Puts a tab in a new folder that takes its place in the list. A tab
+    /// already in a folder gets its own right after that one. Only a space's
+    /// pinned and open tabs have folders; Essentials are a row of sites.
+    pub fn folder_around(&mut self, folder: ItemId, tab: ItemId, name: &str) -> bool {
+        let Some(name) = folder_name(name) else {
+            return false;
+        };
+        let Some(placement) = self.items.get(&tab).map(|item| item.placement) else {
+            return false;
+        };
+        if !self.may_enter_folder(tab, placement) {
+            return false;
+        }
+        let root = self.root_of(tab);
+        let at = self.roots(placement).iter().position(|id| *id == root);
+        let Some(at) = at.map(|at| at + usize::from(root != tab)) else {
+            return false;
+        };
+        if !self.insert(Item {
+            id: folder,
+            parent: None,
+            placement,
+            kind: ItemKind::Folder { name },
+        }) {
+            return false;
+        }
+        if let Some(roots) = self.roots.get_mut(&placement) {
+            roots.pop();
+            roots.insert(at, folder);
+        }
+        self.move_tab_to_folder(tab, folder, None)
+    }
+
+    pub fn rename_folder(&mut self, id: ItemId, name: &str) -> bool {
+        let Some(next) = folder_name(name) else {
+            return false;
+        };
+        match self.items.get_mut(&id).map(|item| &mut item.kind) {
+            Some(ItemKind::Folder { name }) if *name != next => {
+                *name = next;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Only a web page can be put in a folder: what the browser or an
+    /// extension owns is not restored inside one.
+    fn may_enter_folder(&self, tab: ItemId, placement: Placement) -> bool {
+        matches!(placement, Placement::Space { .. })
+            && self
+                .tab(tab)
+                .is_some_and(|tab| tab.content == TabContent::Web)
+    }
+
+    /// Moves a tab into a folder, before one of the folder's own rows or
+    /// last. Its view and navigation are untouched.
+    pub fn move_tab_to_folder(
+        &mut self,
+        id: ItemId,
+        folder: ItemId,
+        before: Option<ItemId>,
+    ) -> bool {
+        if !self.is_folder(folder) {
+            return false;
+        }
+        let placement = self.items[&folder].placement;
+        if !self.may_enter_folder(id, placement)
+            || before.is_some_and(|before| {
+                self.items
+                    .get(&before)
+                    .is_none_or(|item| item.parent != Some(folder))
+            })
+        {
+            return false;
+        }
+        if before == Some(id) {
+            return true;
+        }
+        self.unlist(id);
+        let siblings = self.children.entry(folder).or_default();
+        let index = before
+            .and_then(|before| siblings.iter().position(|item| *item == before))
+            .unwrap_or(siblings.len());
+        siblings.insert(index, id);
+        if let Some(item) = self.items.get_mut(&id) {
+            item.parent = Some(folder);
+            item.placement = placement;
+        }
+        true
+    }
+
+    /// Moves a folder one row up or down its list, with what it holds.
+    pub fn step_folder(&mut self, id: ItemId, down: bool) -> bool {
+        let Some(item) = self.items.get(&id).filter(|_| self.is_folder(id)) else {
+            return false;
+        };
+        let siblings = match item.parent {
+            Some(parent) => self.children.get_mut(&parent),
+            None => self.roots.get_mut(&item.placement),
+        };
+        let Some(siblings) = siblings else {
+            return false;
+        };
+        let Some(at) = siblings.iter().position(|item| *item == id) else {
+            return false;
+        };
+        let to = if down {
+            Some(at + 1)
+        } else {
+            at.checked_sub(1)
+        };
+        match to.filter(|to| *to < siblings.len()) {
+            Some(to) => {
+                siblings.swap(at, to);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Removes a folder and leaves its tabs in its place, in their order.
+    pub fn dissolve_folder(&mut self, id: ItemId) -> bool {
+        let Some(item) = self.items.get(&id).filter(|_| self.is_folder(id)) else {
+            return false;
+        };
+        let (parent, placement) = (item.parent, item.placement);
+        let held = self.children.remove(&id).unwrap_or_default();
+        for child in &held {
+            if let Some(item) = self.items.get_mut(child) {
+                item.parent = parent;
+            }
+        }
+        let siblings = match parent {
+            Some(parent) => self.children.entry(parent).or_default(),
+            None => self.roots.entry(placement).or_default(),
+        };
+        if let Some(at) = siblings.iter().position(|item| *item == id) {
+            siblings.splice(at..=at, held);
+        }
+        self.items.remove(&id);
+        true
+    }
+
+    /// Takes an item off the list that holds it, for the caller to list again.
+    fn unlist(&mut self, id: ItemId) {
+        let Some(item) = self.items.get(&id) else {
+            return;
+        };
+        let siblings = match item.parent {
+            Some(parent) => self.children.get_mut(&parent),
+            None => self.roots.get_mut(&item.placement),
+        };
+        if let Some(siblings) = siblings {
+            siblings.retain(|item| *item != id);
+        }
+    }
+
+    /// Removes an item and its whole subtree. Returns `Close` effects for
+    /// every removed tab that had a live view.
+    pub fn remove(&mut self, id: ItemId) -> Vec<Effect> {
+        if !self.items.contains_key(&id) {
+            return Vec::new();
+        }
+        self.unlist(id);
         let mut effects = Vec::new();
         let mut stack = vec![id];
         while let Some(next) = stack.pop() {
@@ -1385,6 +1556,136 @@ mod tests {
         assert_eq!(items.roots(today()), &[id(12)]);
     }
 
+    fn tab_in(items: &mut Items, tab: u128) -> ItemId {
+        assert!(items.insert_tab(id(tab), today()));
+        id(tab)
+    }
+
+    #[test]
+    fn a_folder_takes_the_place_of_the_tab_it_is_made_around() {
+        let mut items = Items::default();
+        let [a, b, c] = [1, 2, 3].map(|n| tab_in(&mut items, n));
+        items.navigate(b, "https://example.test/");
+        assert!(items.folder_around(id(10), b, "  Trip  "));
+        assert_eq!(items.roots(today()), [a, id(10), c]);
+        assert_eq!(items.children(id(10)), [b]);
+        assert!(
+            matches!(&items.get(id(10)).unwrap().kind, ItemKind::Folder { name } if name == "Trip")
+        );
+        assert!(items.tab(b).unwrap().has_view(), "the page is untouched");
+        assert_eq!(items.root_of(b), id(10));
+        assert_eq!(items.root_of(a), a);
+        // One made around a tab of a folder stands beside it: one level only.
+        assert!(items.folder_around(id(11), b, "Hotels"));
+        assert_eq!(items.roots(today()), [a, id(10), id(11), c]);
+        assert_eq!(items.children(id(11)), [b]);
+        assert!(items.children(id(10)).is_empty());
+        check_invariants(&items);
+    }
+
+    #[test]
+    fn a_folder_is_refused_without_a_name_a_web_tab_or_a_place_for_it() {
+        let mut items = Items::default();
+        let a = tab_in(&mut items, 1);
+        assert!(!items.folder_around(id(10), a, " \u{202e} "));
+        assert!(!items.folder_around(id(10), id(99), "F"));
+        assert!(!items.folder_around(a, a, "F"), "an id is never reused");
+        let Placement::Space { space, .. } = today() else {
+            unreachable!()
+        };
+        assert!(items.insert_browser_tab(id(2), today(), BrowserOwnedTab::Extensions));
+        assert!(!items.folder_around(id(10), id(2), "F"));
+        assert!(items.insert_tab(id(3), Placement::Favorites { space }));
+        assert!(!items.folder_around(id(10), id(3), "F"));
+        assert_eq!(items.roots(today()), [a, id(2)]);
+        check_invariants(&items);
+    }
+
+    #[test]
+    fn tabs_move_in_and_out_of_a_folder_in_the_order_asked_for() {
+        let mut items = Items::default();
+        let folder = folder(&mut items, 10);
+        let [a, b, c] = [1, 2, 3].map(|n| tab_in(&mut items, n));
+        assert!(items.move_tab_to_folder(a, folder, None));
+        assert!(items.move_tab_to_folder(b, folder, Some(a)));
+        assert_eq!(items.children(folder), [b, a]);
+        assert!(items.move_tab_to_folder(b, folder, None));
+        assert_eq!(items.children(folder), [a, b]);
+        assert!(items.move_tab_to_folder(b, folder, Some(b)));
+        assert_eq!(items.children(folder), [a, b]);
+        // Neither beside a row the folder does not hold, nor into a tab.
+        assert!(!items.move_tab_to_folder(c, folder, Some(c)));
+        assert!(!items.move_tab_to_folder(c, a, None));
+        assert!(!items.move_tab_to_folder(folder, folder, None));
+        // Out again, before the folder itself.
+        assert!(items.move_tab_to_root(a, today(), Some(folder)));
+        assert_eq!(items.roots(today()), [a, folder, c]);
+        assert_eq!(items.children(folder), [b]);
+        check_invariants(&items);
+    }
+
+    #[test]
+    fn an_essential_put_in_a_folder_joins_the_folder_s_list() {
+        let mut items = Items::default();
+        let folder = folder(&mut items, 10);
+        let Placement::Space { space, .. } = today() else {
+            unreachable!()
+        };
+        assert!(items.insert_tab(id(1), Placement::Favorites { space }));
+        assert!(items.move_tab_to_folder(id(1), folder, None));
+        assert_eq!(items.get(id(1)).unwrap().placement, today());
+        assert!(items.roots(Placement::Favorites { space }).is_empty());
+        check_invariants(&items);
+    }
+
+    #[test]
+    fn a_folder_moves_past_its_neighbours_and_stops_at_the_ends() {
+        let mut items = Items::default();
+        let a = tab_in(&mut items, 1);
+        let folder = folder(&mut items, 10);
+        let b = tab_in(&mut items, 2);
+        assert!(items.step_folder(folder, true));
+        assert_eq!(items.roots(today()), [a, b, folder]);
+        assert!(!items.step_folder(folder, true));
+        assert!(items.step_folder(folder, false));
+        assert!(items.step_folder(folder, false));
+        assert!(!items.step_folder(folder, false));
+        assert_eq!(items.roots(today()), [folder, a, b]);
+        assert!(!items.step_folder(a, true), "only folders step");
+    }
+
+    #[test]
+    fn a_dissolved_folder_leaves_its_tabs_where_it_stood() {
+        let mut items = Items::default();
+        let a = tab_in(&mut items, 1);
+        let folder = folder(&mut items, 10);
+        let [b, c, d] = [2, 3, 4].map(|n| tab_in(&mut items, n));
+        assert!(items.move_tab_to_folder(c, folder, None));
+        assert!(items.move_tab_to_folder(b, folder, None));
+        assert!(items.dissolve_folder(folder));
+        assert_eq!(items.roots(today()), [a, c, b, d]);
+        assert!(items.get(folder).is_none());
+        assert!(!items.dissolve_folder(folder));
+        assert!(!items.dissolve_folder(a));
+        check_invariants(&items);
+    }
+
+    #[test]
+    fn a_folder_is_renamed_only_to_a_name_that_says_something() {
+        let mut items = Items::default();
+        let folder = folder(&mut items, 10);
+        assert!(items.rename_folder(folder, "Work\n"));
+        assert!(!items.rename_folder(folder, "Work"), "unchanged");
+        assert!(!items.rename_folder(folder, "   "));
+        assert!(items.rename_folder(folder, &"x".repeat(500)));
+        let ItemKind::Folder { name } = &items.get(folder).unwrap().kind else {
+            unreachable!()
+        };
+        assert_eq!(name.chars().count(), MAX_FOLDER_NAME_CHARS);
+        let a = tab_in(&mut items, 1);
+        assert!(!items.rename_folder(a, "Work"));
+    }
+
     fn check_invariants(items: &Items) {
         let mut seen = std::collections::HashSet::new();
         for (placement, list) in &items.roots {
@@ -1419,6 +1720,11 @@ mod tests {
         InsertChild(u128, usize),
         Remove(usize),
         Navigate(usize, String),
+        FolderAround(u128, usize),
+        MoveToFolder(usize, usize, Option<usize>),
+        MoveToRoot(usize, Option<usize>),
+        StepFolder(usize, bool),
+        Dissolve(usize),
     }
 
     fn ops() -> impl Strategy<Value = Op> {
@@ -1428,6 +1734,12 @@ mod tests {
             ((1u128..200), any::<usize>()).prop_map(|(n, i)| Op::InsertChild(n, i)),
             any::<usize>().prop_map(Op::Remove),
             (any::<usize>(), "\\PC*").prop_map(|(i, s)| Op::Navigate(i, s)),
+            ((1u128..200), any::<usize>()).prop_map(|(n, i)| Op::FolderAround(n, i)),
+            (any::<usize>(), any::<usize>(), any::<Option<usize>>())
+                .prop_map(|(i, f, b)| Op::MoveToFolder(i, f, b)),
+            (any::<usize>(), any::<Option<usize>>()).prop_map(|(i, b)| Op::MoveToRoot(i, b)),
+            (any::<usize>(), any::<bool>()).prop_map(|(i, down)| Op::StepFolder(i, down)),
+            any::<usize>().prop_map(Op::Dissolve),
         ]
     }
 
@@ -1477,6 +1789,40 @@ mod tests {
                     Op::Navigate(i, s) => {
                         if let Some(target) = pick(&ids, i) {
                             items.navigate(target, &s);
+                        }
+                    }
+                    Op::FolderAround(n, i) => {
+                        if let Some(target) = pick(&ids, i) {
+                            if items.folder_around(id(n), target, "F") {
+                                ids.push(id(n));
+                            }
+                        }
+                    }
+                    Op::MoveToFolder(i, f, before) => {
+                        if let (Some(target), Some(folder)) = (pick(&ids, i), pick(&ids, f)) {
+                            let before = before.and_then(|before| pick(&ids, before));
+                            items.move_tab_to_folder(target, folder, before);
+                        }
+                    }
+                    Op::MoveToRoot(i, before) => {
+                        if let Some(target) = pick(&ids, i) {
+                            let before = before.and_then(|before| pick(&ids, before));
+                            items.move_tab_to_root(target, today(), before);
+                        }
+                    }
+                    Op::StepFolder(i, down) => {
+                        if let Some(target) = pick(&ids, i) {
+                            items.step_folder(target, down);
+                        }
+                    }
+                    Op::Dissolve(i) => {
+                        if let Some(target) = pick(&ids, i) {
+                            let tabs = items.items.values().filter(|item| item.tab().is_some());
+                            let before = tabs.count();
+                            items.dissolve_folder(target);
+                            let tabs = items.items.values().filter(|item| item.tab().is_some());
+                            assert_eq!(tabs.count(), before, "no tab is lost with its folder");
+                            ids.retain(|x| items.get(*x).is_some());
                         }
                     }
                 }
