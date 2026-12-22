@@ -30,6 +30,16 @@ static MATERIALS: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<String, crate::material::Material>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
+/// The material last asked for on each window and whether it was dark, where
+/// nothing else about the backdrop is up to Aven.
+static BACKDROPS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, (crate::material::Material, bool)>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// The first build whose backdrops Windows draws itself, without the tint a
+/// theme brings: there a new theme leaves nothing to install again.
+const SYSTEM_BACKDROP_BUILD: u32 = 22_523;
+
 const PAGE_URL_UTF16_LIMIT: usize = 8 * 1_024;
 const PAGE_URL_UTF8_LIMIT: usize = 8 * 1_024;
 const WINDOWS_PATH_UTF16_LIMIT: usize = 32_767;
@@ -563,12 +573,21 @@ pub fn apply_material(window: &WebviewWindow, dark: bool) -> bool {
     // Use the fallible native adapter directly; the Tauri effect dispatcher
     // discards the underlying DWM error and can falsely report acrylic.
     let preference = crate::material::preference();
-    let chosen = crate::material::windows_material(
-        preference,
-        menus::high_contrast(),
-        launcher,
-        windows_version::OsVersion::current().build,
-    );
+    let build = windows_version::OsVersion::current().build;
+    let chosen =
+        crate::material::windows_material(preference, menus::high_contrast(), launcher, build);
+    // Taking the backdrop away and putting the same one back would only show
+    // the window without it for a frame, as every space with a theme of its
+    // own is entered.
+    let wanted = (build >= SYSTEM_BACKDROP_BUILD).then_some((chosen, dark));
+    let standing = BACKDROPS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(window.label())
+        .copied();
+    if wanted.is_some() && wanted == standing {
+        return true;
+    }
     let clear = || {
         let _ = window_vibrancy::clear_tabbed(window);
         let _ = window_vibrancy::clear_mica(window);
@@ -598,6 +617,14 @@ pub fn apply_material(window: &WebviewWindow, dark: bool) -> bool {
         crate::write_diagnostic(format_args!("material: window effects unavailable: {e}"));
     }
     let material = result.as_ref().copied().unwrap_or(Material::None);
+    {
+        let mut backdrops = BACKDROPS.lock().unwrap_or_else(|e| e.into_inner());
+        // Refused or replaced by another, it is worth asking for again.
+        match wanted.filter(|_| result.as_ref().ok() == Some(&chosen)) {
+            Some(standing) => backdrops.insert(window.label().to_owned(), standing),
+            None => backdrops.remove(window.label()),
+        };
+    }
     let first = MATERIALS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -608,6 +635,10 @@ pub fn apply_material(window: &WebviewWindow, dark: bool) -> bool {
         window.on_window_event(move |event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 MATERIALS
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&label);
+                BACKDROPS
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .remove(&label);
