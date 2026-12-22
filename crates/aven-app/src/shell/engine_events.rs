@@ -718,7 +718,7 @@ impl Shell {
                     // completion as well as through the bounded timer.
                     self.favicon_load_completed(id);
                     self.warm_spare_after_load(id);
-                    self.capture_loaded_tab_preview(id);
+                    self.loaded_tab_preview_later(id);
                 }
                 self.sync_extension_browser_surface_metadata(id);
             }
@@ -780,13 +780,7 @@ impl Shell {
                         .is_some_and(|x| x.kind != ProfileKind::Incognito)
                 });
                 if let Some(profile) = recording.filter(|_| self.should_record_visit(id, &url)) {
-                    let title = self
-                        .items
-                        .tab(id)
-                        .map(|t| t.title.clone())
-                        .unwrap_or_default();
-                    self.store.record_visit(profile, url.clone(), title);
-                    self.extension_visit_recorded(profile, &url);
+                    self.record_visit(id, profile, &url);
                 }
                 self.schedule_url_checkpoint(id);
                 if first_committed_url {
@@ -923,6 +917,8 @@ impl Shell {
                 self.pending_visit_titles.insert(id);
             }
         }
+        // After the titles: one that waited belongs to the visit before.
+        self.record_held_visits();
         if !self.pending_visit_titles.is_empty() {
             if let Some(queue) = &self.self_queue {
                 queue.schedule_visit_titles(
@@ -959,17 +955,61 @@ impl Shell {
             .amend_visit_title(profile, recorded_url, title.to_owned())
     }
 
+    fn record_visit(&mut self, id: ItemId, profile: ProfileId, url: &str) {
+        let title = self
+            .items
+            .tab(id)
+            .map(|t| t.title.clone())
+            .unwrap_or_default();
+        self.store.record_visit(profile, url.to_owned(), title);
+        self.extension_visit_recorded(profile, url);
+    }
+
+    /// Records the pages that were reached too soon after another in their
+    /// tab and are still showing: where a redirection led, not each step of
+    /// an address that changes many times a second.
+    fn record_held_visits(&mut self) {
+        for (id, url) in std::mem::take(&mut self.held_visits) {
+            let showing = self
+                .items
+                .tab(id)
+                .and_then(|tab| tab.url.as_ref())
+                .is_some_and(|showing| showing.as_str() == url);
+            let profile = self.profile_of_item(id).filter(|profile| {
+                self.profiles
+                    .get(*profile)
+                    .is_some_and(|profile| profile.kind != ProfileKind::Incognito)
+            });
+            if let Some(profile) = profile.filter(|_| showing) {
+                self.last_visits
+                    .insert(id, (url.clone(), std::time::Instant::now()));
+                self.record_visit(id, profile, &url);
+            }
+        }
+    }
+
+    /// Whether the page just reached is a visit to record now. One reached
+    /// within a second of the last is held until that second has passed.
     fn should_record_visit(&mut self, id: ItemId, url: &str) -> bool {
         const REPEATED_URL_MIN: std::time::Duration = std::time::Duration::from_secs(30);
         const NAVIGATION_MIN: std::time::Duration = std::time::Duration::from_secs(1);
         let now = std::time::Instant::now();
+        self.held_visits.remove(&id);
         if let Some((previous, recorded)) = self.last_visits.get(&id) {
-            let minimum = if previous == url {
+            let repeated = previous == url;
+            let minimum = if repeated {
                 REPEATED_URL_MIN
             } else {
                 NAVIGATION_MIN
             };
             if now.duration_since(*recorded) < minimum {
+                if !repeated {
+                    let due = *recorded + NAVIGATION_MIN;
+                    self.held_visits.insert(id, url.to_owned());
+                    if let Some(queue) = &self.self_queue {
+                        queue.schedule_visit_titles(due);
+                    }
+                }
                 return false;
             }
         }
