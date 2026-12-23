@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { DownloadView } from "$shared/ipc/bindings";
 import { downloadKind, filenameParts } from "$domain/downloads";
-import { TransferRate, formatTimeLeft, transferLine } from "../lib/transfer";
+import { TransferRate, formatTimeLeft, transferGlance, transferLine } from "../lib/transfer";
 
 const entry = (received: number, total: number | null): DownloadView => ({
   id: "d",
@@ -44,6 +44,15 @@ test("the line says how far along and how long is left once it knows", () => {
   expect(transferLine(entry(0, 120_000), 1000)).toMatch(/^0 B of 117.2 KB · 2 min left$/u);
   expect(formatTimeLeft(0.2)).toMatch(/^1 sec/u);
   expect(formatTimeLeft(7200)).toMatch(/^2 hr/u);
+});
+
+test("the card's shorter line says a shared unit once and keeps the time left", () => {
+  const MB = 1024 ** 2;
+  expect(transferGlance(entry(512, null), 100)).toBe("512 B");
+  expect(transferGlance(entry(12 * MB, 62 * MB), null)).toBe("12 / 62 MB");
+  expect(transferGlance(entry(12 * MB, 62 * MB), 5 * MB)).toMatch(/^12 \/ 62 MB · 10 sec$/u);
+  expect(transferGlance(entry(900 * 1024, 62 * MB), 0)).toBe("900 KB / 62 MB");
+  expect(transferGlance({ ...entry(1, 2), state: "paused" }, 1)).toBe("");
 });
 
 test("a file's kind comes from its name", () => {
