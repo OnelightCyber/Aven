@@ -107,6 +107,52 @@ test("shows the article alone, with its author, date, pictures, links, code and 
   expect(article().querySelector("pre code")).not.toBeNull();
 });
 
+const PROMO = "Mega deal today only, buy this mattress before midnight and sleep better. ".repeat(
+  3,
+);
+const WITH_PROMO = STORY.replace("<figure>", `<p class="promo">${PROMO}</p><figure>`);
+
+test("leaves out what the page does not show, such as an advert put away by the blocker", async () => {
+  const visible = await shown(WITH_PROMO, HEAD);
+  visible.open();
+  expect(visible.article().innerText).toContain("Mega deal");
+  frame!.remove();
+
+  const { win, before, reader, open, article } = await shown(WITH_PROMO, HEAD);
+  // As the blocker hides it: a sheet of its own, and nothing on the element.
+  const filter = new (win as typeof globalThis & Window).CSSStyleSheet();
+  filter.replaceSync(".promo { display: none !important }");
+  win.document.adoptedStyleSheets.push(filter);
+  expect(open()).toBe("open");
+  expect(article().innerText).not.toContain("Mega deal");
+  expect(reader.text()).not.toContain("Mega deal");
+  expect(article().innerText).toContain("lower fields were gone");
+  expect(article().innerText).toContain("The Daily Bank");
+  expect(article().querySelector("img")!.src).toBe(PIXEL);
+  reader.close();
+  expect(win.document.documentElement.outerHTML).toBe(before);
+});
+
+test("keeps the rest of a story that waits behind a Read more button", async () => {
+  const rest = `<div class="rest"><p>${LONG}</p><p>The bridge held until noon. ${LONG}</p>
+    <p class="promo">${PROMO}</p></div>`;
+  const { open, article } = await shown(
+    STORY.replace("</article>", `${rest}</article>`),
+    `${HEAD}<style>.rest { display: none } .promo { display: none !important }</style>`,
+  );
+  open();
+  expect(article().innerText).toContain("The bridge held until noon.");
+  expect(article().innerText).not.toContain("Mega deal");
+});
+
+test("an article the page has not shown yet can still be read", async () => {
+  // In plain blocks, which nothing tells from an advert's.
+  const blocks = STORY.replace(/<(\/?)p\b/gu, "<$1div");
+  const { open, article } = await shown(blocks, `${HEAD}<style>article { display: none }</style>`);
+  expect(open()).toBe("open");
+  expect(article().innerText).toContain("lower fields were gone");
+});
+
 test("carries over no script, style, handler or address that runs", async () => {
   const { open, article, win } = await shown(STORY, HEAD);
   open();
