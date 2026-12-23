@@ -4,6 +4,21 @@ Notable changes to Aven. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/).
 
+## 1.0.8 - 2026-12-23
+
+### Changed
+
+- The download card in the sidebar says how far along and how long is left
+  in fewer words ("12.4 / 62.9 MB · 18 sec"); the whole line shows when the
+  pointer rests on it.
+
+### Fixed
+
+- Reader mode no longer brings back the adverts the blocker had hidden: it
+  leaves out what the page itself does not show.
+- The download card no longer cuts short why a download waits or failed, as it
+  did in French for one waiting for a game to end.
+
 ## 1.0.7 - 2026-12-22
 
 ### Added
