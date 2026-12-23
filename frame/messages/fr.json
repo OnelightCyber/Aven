@@ -3520,7 +3520,7 @@
   "download_resume": "Relancer le téléchargement",
   "download_pause": "Mettre en pause",
   "download_user_paused": "En pause",
-  "download_held_for_game": "En pause pendant que vous jouez",
+  "download_held_for_game": "En pause pendant le jeu",
   "download_resume_paused": "Reprendre",
   "download_held": "En attente de votre décision",
   "download_held_prompt": "Ce type de fichier peut endommager votre ordinateur. Le conserver ?",
