@@ -7,7 +7,7 @@
   import IconButton from "$shared/ui/IconButton";
   import * as m from "$shared/i18n/messages";
   import FileGlyph from "./FileGlyph.svelte";
-  import { TransferRate, transferLine } from "../lib/transfer";
+  import { TransferRate, transferGlance, transferLine } from "../lib/transfer";
   import { downloadReason } from "../lib/errors";
 
   let { profile, onopen }: { profile: string; onopen: () => void } = $props();
@@ -72,7 +72,7 @@
     if (!current) return "";
     switch (current.state) {
       case "receiving":
-        return transferLine(current, rate) || m.download_receiving();
+        return transferGlance(current, rate) || m.download_receiving();
       case "pending":
         return m.download_pending();
       case "cancelling":
@@ -93,6 +93,8 @@
         return downloadReason(current.error, false);
     }
   });
+  /** The whole line, for the pointer that rests on the short one. */
+  let whole = $derived(current?.state === "receiving" ? transferLine(current, rate) : undefined);
   let finishedKey = $derived(
     active.length === 0 && current ? `${current.id}:${current.state}` : "",
   );
@@ -142,7 +144,7 @@
       <FileGlyph filename={current.filename} size={30} alert={problem} />
       <span class="copy">
         <strong title={current.filename}>{current.filename}</strong>
-        <span class="line"
+        <span class="line" title={whole}
           >{line}{#if active.length > 1}<span class="more"
               >{m.download_more_active({ count: active.length - 1 })}</span
             >{/if}</span
@@ -272,12 +274,14 @@
     text-overflow: ellipsis;
   }
 
-  /* The question needs its words: it wraps, and the choice sits under it. */
+  /* The question's choice sits under it. */
   .download-card[data-state="held"] {
     flex-wrap: wrap;
   }
 
-  .download-card[data-state="held"] .line {
+  /* A reason needs its words, in any language: it wraps. Numbers that change
+     by the second keep to one line. */
+  .download-card:not([data-state="receiving"]) .line {
     white-space: normal;
   }
 
