@@ -48,6 +48,19 @@ export function formatTimeLeft(seconds: number): string {
   return durations.hour.format(seconds / 3600);
 }
 
+/** The same in the few words a narrow card has room for, beside its bar. */
+export function transferGlance(entry: DownloadView, rate: number | null): string {
+  const received = formatDownloadBytes(entry.received);
+  if (entry.state !== "receiving") return "";
+  if (entry.total === null || downloadProgress(entry) === undefined) return received;
+  const total = formatDownloadBytes(entry.total);
+  // One unit said once: "12.4 / 62.9 MB".
+  const [amount, unit] = received.split(" ");
+  const sizes = `${unit && total.endsWith(` ${unit}`) ? amount : received} / ${total}`;
+  if (rate === null || rate <= 0) return sizes;
+  return `${sizes} · ${formatTimeLeft((Number(entry.total) - Number(entry.received)) / rate)}`;
+}
+
 /** The line under a download's name: how far along, and how long to go. */
 export function transferLine(entry: DownloadView, rate: number | null): string {
   const received = formatDownloadBytes(entry.received);
