@@ -98,3 +98,29 @@ test("the card sits flush with the column's edges, which the window already inse
   expect(card.left).toBe(column.left);
   expect(card.right).toBe(column.right);
 });
+
+test("a narrow column never cuts why a download waits", async () => {
+  const cut = (screen: { container: HTMLElement }) => {
+    const line = screen.container.querySelector<HTMLElement>(".line")!;
+    return line.scrollWidth > line.clientWidth;
+  };
+  const narrow = (screen: { container: HTMLElement }) => {
+    screen.container.style.width = "200px";
+  };
+
+  serving(
+    { ...entry, revision: "00000002", state: "paused", error: "disk_full", held_for_game: false },
+    () => null,
+  );
+  let screen = await render(DownloadStatus, { props: { profile, onopen: () => {} } });
+  narrow(screen);
+  await expect.element(page.getByText("setup.exe", { exact: true })).toBeVisible();
+  expect(cut(screen)).toBe(false);
+  await screen.unmount();
+
+  serving({ ...entry, revision: "00000002", state: "paused", held_for_game: true }, () => null);
+  screen = await render(DownloadStatus, { props: { profile, onopen: () => {} } });
+  narrow(screen);
+  await expect.element(page.getByText("Paused while you play", { exact: true })).toBeVisible();
+  expect(cut(screen)).toBe(false);
+});
