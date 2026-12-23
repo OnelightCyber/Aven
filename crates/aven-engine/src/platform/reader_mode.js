@@ -17,6 +17,8 @@ globalThis.avenReader = (() => {
   // Readability's own measure of an article, and the least worth showing.
   const ENOUGH_TEXT = 500;
   const LEAST_TEXT = 140;
+  // Paragraphs this long, out of sight, are part of the story and no advert.
+  const STORY_TEXT = 600;
   const MAX_DEPTH = 200;
   const MAX_ADDRESS = 8_192;
   const MAX_INLINE_IMAGE = 4_000_000;
@@ -43,6 +45,14 @@ globalThis.avenReader = (() => {
       "script style noscript template iframe frame frameset object embed applet audio video canvas " +
       "map area input button select textarea option datalist progress meter dialog link meta base " +
       "title head slot"
+    ).split(" "),
+  );
+
+  // Never drawn by nature, and some of them are read for what the page is.
+  const NEVER_DRAWN = new Set(
+    (
+      "html head body title meta link base style script noscript template param source track area " +
+      "datalist rp"
     ).split(" "),
   );
 
@@ -191,6 +201,36 @@ globalThis.avenReader = (() => {
 
   const isPage = () => document.documentElement?.namespaceURI === HTML && document.body !== null;
 
+  /** Whether an element holds paragraphs of its own, not titles that link away. */
+  function holdsStory(element) {
+    let length = 0;
+    for (const paragraph of [element, ...element.querySelectorAll("p")]) {
+      if (paragraph.localName !== "p" || paragraph.closest("a")) continue;
+      length += paragraph.textContent.trim().length;
+      if (length >= STORY_TEXT) return true;
+    }
+    return false;
+  }
+
+  /** The places, in document order, of what the page keeps out of sight: an
+   *  advert the blocker put away, a closed menu. Not the rest of a story that
+   *  waits behind "Read more". Asked of the page itself, since a copy of it
+   *  has no style left to tell. */
+  function outOfSight() {
+    const places = [];
+    let above = null;
+    let place = -1;
+    for (const element of document.querySelectorAll("*")) {
+      place += 1;
+      if (above?.contains(element) || element.checkVisibility()) continue;
+      if (NEVER_DRAWN.has(element.localName)) continue;
+      if (getComputedStyle(element).display !== "none" || holdsStory(element)) continue;
+      above = element;
+      places.push(place);
+    }
+    return places;
+  }
+
   /** The article, or the word for why there is none. */
   function find() {
     if (!isPage()) return "nothing";
@@ -200,13 +240,25 @@ globalThis.avenReader = (() => {
     )
       return "too-large";
     const until = performance.now() + MAX_LOOKING_MS;
+    const hidden = outOfSight();
+    // What the page shows; all it holds only when that is nothing to read, as
+    // in a page that has not shown its article yet.
+    const seen = look(hidden, until);
+    if (!hidden.length || (seen?.length ?? 0) >= LEAST_TEXT) return seen ?? "nothing";
+    return look([], until) ?? seen ?? "nothing";
+  }
+
+  /** The best article found without the elements at the `left` places. */
+  function look(left, until) {
     let best = null;
     // Everything Readability leaves out first, then less and less of it, in
     // its own order. Each look needs a copy of its own, since it takes the
     // copy apart, and a copy has no window: nothing in it loads or runs.
     for (const flags of [7, 6, 4, 0]) {
       const copy = document.cloneNode(true);
-      for (const hidden of copy.querySelectorAll("noscript")) hidden.remove();
+      const every = left.length ? copy.querySelectorAll("*") : [];
+      for (const place of left) every[place].remove();
+      for (const unread of copy.querySelectorAll("noscript")) unread.remove();
       const looking = new Readability(copy, {
         // Under any length: it never starts over by itself.
         charThreshold: -1,
@@ -218,7 +270,7 @@ globalThis.avenReader = (() => {
       if (found && found.length > (best?.length ?? 0)) best = found;
       if ((best?.length ?? 0) >= ENOUGH_TEXT || performance.now() > until) break;
     }
-    return best ?? "nothing";
+    return best;
   }
 
   function published(value) {
